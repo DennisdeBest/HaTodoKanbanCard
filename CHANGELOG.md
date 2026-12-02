@@ -31,7 +31,9 @@ priority, most urgent first.
   then keeps the list's order. An item with several priority tags takes the most urgent.
 - **Untagged items go where `normal` sits in the list**, or after every priority if it
   is not there.
-- The list itself is YAML-only for now.
+- **The visual editor has a *Priorities* section** to build the list: pick from the
+  tags in use or type a new one, move them up or down, and place *Items with no
+  priority* (that is `normal`). It warns when tags are off, since then nothing shows.
 
 ## 1.3.0
 

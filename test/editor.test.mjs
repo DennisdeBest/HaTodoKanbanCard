@@ -393,3 +393,74 @@ describe("tag colours in the editor", () => {
     }
   });
 });
+
+describe("priorities in the editor", () => {
+  function prioEditor(config) {
+    const { hass } = makeHass({
+      "todo.urgent": [{ uid: "1", summary: "Leak #urgent #maison", status: "needs_action" }],
+    }, []);
+    const el = document.createElement("todo-kanban-card-editor");
+    el.setConfig(structuredClone(config));
+    el.hass = hass;
+    document.body.appendChild(el);
+    const changes = [];
+    el.addEventListener("config-changed", (ev) => changes.push(ev.detail.config));
+    const rows = () => [...el.shadowRoot.querySelectorAll(".prio-row")];
+    const addForm = () => [...el.shadowRoot.querySelectorAll("ha-form")]
+      .find((f) => f.schema[0] && f.schema[0].name === "add_priority");
+    const buttons = (row) => [...row.querySelectorAll("button")];
+    return { el, changes, rows, addForm, buttons };
+  }
+  const BASE = { enable_tags: true, lanes: [{ entity: "todo.urgent" }] };
+
+  test("one row per priority, in order, with normal shown in words", async () => {
+    const { rows } = prioEditor({ ...BASE, priorities: ["urgent", "normal", "low"] });
+    await tick();
+    assert.deepEqual(rows().map((r) => r.textContent), ["urgent", "Items with no priority", "low"]);
+  });
+
+  test("adding offers tags in use and normal, but not what is already a priority", async () => {
+    const { addForm, changes } = prioEditor({ ...BASE, priorities: ["urgent"] });
+    await tick();
+    const offered = addForm().schema[0].selector.select.options.map((o) => o.value);
+    assert.ok(offered.includes("maison"));
+    assert.ok(offered.includes("normal"));
+    assert.ok(!offered.includes("urgent"));
+    assert.equal(addForm().schema[0].selector.select.custom_value, true);
+    addForm().emit({ add_priority: "#low" });
+    assert.deepEqual(changes[0].priorities, ["urgent", "low"]);
+  });
+
+  test("adding one that is already there, or nothing, changes nothing", async () => {
+    const { addForm, changes } = prioEditor({ ...BASE, priorities: ["urgent"] });
+    await tick();
+    addForm().emit({ add_priority: "urgent" });
+    addForm().emit({ add_priority: "  " });
+    assert.equal(changes.length, 0);
+  });
+
+  test("priorities move up and down, and removing the last one drops the key", async () => {
+    const { rows, buttons, changes } = prioEditor({ ...BASE, priorities: ["urgent", "low"] });
+    await tick();
+    buttons(rows()[1])[0].click();              // low: more urgent
+    assert.deepEqual(changes[0].priorities, ["low", "urgent"]);
+    assert.ok(buttons(rows()[0])[0].disabled, "the first cannot move up");
+    buttons(rows()[0]).at(-1).click();          // remove
+    buttons(rows()[0]).at(-1).click();
+    assert.ok(!("priorities" in changes.at(-1)));
+  });
+
+  test("warns when tags are off, since priorities are tags", async () => {
+    const { el } = prioEditor({ lanes: [{ entity: "todo.urgent" }], priorities: ["urgent"] });
+    await tick();
+    assert.ok(el.shadowRoot.querySelector(".hint.warn"));
+  });
+
+  test("every config it emits is one the card accepts", async () => {
+    const { addForm, changes } = prioEditor(BASE);
+    await tick();
+    addForm().emit({ add_priority: "urgent" });
+    const card = document.createElement("todo-kanban-card");
+    assert.doesNotThrow(() => card.setConfig(changes[0]));
+  });
+});

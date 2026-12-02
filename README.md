@@ -230,7 +230,9 @@ takes the most urgent one.
 they come after every priority. `normal` is a tag like any other, so you may also write
 it on an item.
 
-The list is set in YAML only for now; the visual editor offers `priority` as an order.
+The **visual editor** has a *Priorities* section: add a priority from the tags already
+in use (or type a new one), move it up or down, remove it. `normal` is offered there as
+*Items with no priority*, to place them. Colours come from the tag colours above it.
 
 ### Lane options
 
@@ -408,7 +410,8 @@ looking fine.
 ## Not there yet
 
 - The visual editor covers the lists, their names, icons and colours, the tag colours,
-  the card-wide options and each list's order — but not the other per-list overrides.
+  the priorities, the card-wide options and each list's order — but not the other
+  per-list overrides.
   Those stay in YAML.
 - No per-item due **time**, only dates.
 - No filtering or grouping by tag. Tags are shown and edited, not yet used to narrow the

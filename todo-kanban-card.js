@@ -1210,7 +1210,7 @@ var TodoKanbanCard = class extends HTMLElement {
 };
 
 // src/editor-styles.css
-var editor_styles_default = "/* Styles for the visual editor. Bundled into the card at build time. */\n:host { display: flex; flex-direction: column; gap: 16px; }\n.section-title {\n  margin: 4px 0 -8px; font-size: 15px; font-weight: 500;\n  color: var(--primary-text-color);\n}\n.lane-row {\n  display: flex; align-items: flex-start; gap: 8px;\n  padding: 12px; border-radius: 12px;\n  border: 1px solid var(--divider-color); background: var(--card-background-color);\n}\n.lane-row ha-form { flex: 1; min-width: 0; }\n.lane-tools { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }\n.tool {\n  display: grid; place-items: center; width: 32px; height: 32px;\n  border: none; border-radius: 8px; cursor: pointer;\n  background: transparent; color: var(--secondary-text-color);\n}\n.tool:hover:not([disabled]) { background: rgba(127,127,127,.14); color: var(--primary-text-color); }\n.tool[disabled] { opacity: .35; cursor: default; }\n.tool ha-icon { --mdc-icon-size: 20px; }\n.add-row { padding: 0 12px; }\n.hint { margin: 0; color: var(--secondary-text-color); font-size: 12px; line-height: 1.5; }\n\n.tag-row { align-items: center; }\n.tag-row ha-form { flex: 1; }\n.tag-preview {\n  flex: 0 0 auto; max-width: 34%; padding: 2px 10px; border-radius: 10px;\n  font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;\n  color: var(--tag-color, var(--secondary-text-color));\n  border: 1px solid currentColor;\n}\n.auto-note {\n  flex: none; width: 32px; text-align: center;\n  font-size: 11px; color: var(--secondary-text-color);\n}\n.tag-row-end { flex: none; display: grid; place-items: center; min-width: 32px; }\n";
+var editor_styles_default = "/* Styles for the visual editor. Bundled into the card at build time. */\n:host { display: flex; flex-direction: column; gap: 16px; }\n.section-title {\n  margin: 4px 0 -8px; font-size: 15px; font-weight: 500;\n  color: var(--primary-text-color);\n}\n.lane-row {\n  display: flex; align-items: flex-start; gap: 8px;\n  padding: 12px; border-radius: 12px;\n  border: 1px solid var(--divider-color); background: var(--card-background-color);\n}\n.lane-row ha-form { flex: 1; min-width: 0; }\n.lane-tools { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }\n.tool {\n  display: grid; place-items: center; width: 32px; height: 32px;\n  border: none; border-radius: 8px; cursor: pointer;\n  background: transparent; color: var(--secondary-text-color);\n}\n.tool:hover:not([disabled]) { background: rgba(127,127,127,.14); color: var(--primary-text-color); }\n.tool[disabled] { opacity: .35; cursor: default; }\n.tool ha-icon { --mdc-icon-size: 20px; }\n.add-row { padding: 0 12px; }\n.hint { margin: 0; color: var(--secondary-text-color); font-size: 12px; line-height: 1.5; }\n\n.tag-row { align-items: center; }\n.tag-row ha-form { flex: 1; }\n.tag-preview {\n  flex: 0 0 auto; max-width: 34%; padding: 2px 10px; border-radius: 10px;\n  font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;\n  color: var(--tag-color, var(--secondary-text-color));\n  border: 1px solid currentColor;\n}\n.auto-note {\n  flex: none; width: 32px; text-align: center;\n  font-size: 11px; color: var(--secondary-text-color);\n}\n.tag-row-end { flex: none; display: grid; place-items: center; min-width: 32px; }\n\n.prio-row { gap: 10px; align-items: center; }\n.prio-tools { display: flex; gap: 2px; }\n.tag-preview.filled {\n  background: var(--tag-color, var(--secondary-text-color)); border-color: transparent;\n  color: var(--text-primary-color, #fff); font-weight: 600;\n}\n.prio-normal { font-size: 13px; font-style: italic; color: var(--secondary-text-color); }\n.spacer { flex: 1; }\n.hint.warn { color: var(--warning-color, #ff9800); }\n";
 
 // src/editor.js
 var EDITOR_LABELS = {
@@ -1225,7 +1225,8 @@ var EDITOR_LABELS = {
   icon: "Icon",
   color: "Colour",
   add: "Add a list",
-  tag: "Tag"
+  tag: "Tag",
+  add_priority: "Add a priority"
 };
 var SORT_OPTIONS = [
   { value: "manual", label: "As arranged — the order of each list" },
@@ -1466,6 +1467,82 @@ var TodoKanbanCardEditor = class extends HTMLElement {
   _resetTag(tag) {
     this._emitTags(this._tagRows().map((row) => row.tag === tag ? { ...row, color: "" } : row));
   }
+  // ---------------------------------------------------------------- priorities
+  _priorities() {
+    return Array.isArray(this._config.priorities) ? this._config.priorities : [];
+  }
+  _emitPriorities(list) {
+    const next = { ...this._config };
+    if (list.length) next.priorities = list;
+    else delete next.priorities;
+    this._emit(next);
+  }
+  /*
+   * What the add dropdown offers: every tag in play that is not a priority yet, and
+   * `normal` — which is not a tag anyone writes, but the marker for where items with no
+   * priority go. It is a dropdown that takes typing too, so a priority can be set up
+   * before any item carries it.
+   */
+  _priorityChoices() {
+    const taken = new Set(this._priorities());
+    const choices = [...this._known];
+    if (!choices.includes(NORMAL)) choices.push(NORMAL);
+    return choices.filter((t) => !taken.has(t)).map((t) => ({
+      value: t,
+      label: t === NORMAL ? `${NORMAL} — where items with no priority go` : t
+    }));
+  }
+  _addPriority(ev) {
+    ev.stopPropagation();
+    const value = String(ev.detail.value && ev.detail.value.add_priority || "").trim().replace(/^#/, "");
+    if (!value || this._priorities().includes(value)) return;
+    this._emitPriorities([...this._priorities(), value]);
+  }
+  _movePriority(index, delta) {
+    const list = [...this._priorities()];
+    const to = index + delta;
+    if (to < 0 || to >= list.length) return;
+    [list[index], list[to]] = [list[to], list[index]];
+    this._emitPriorities(list);
+  }
+  _removePriority(index) {
+    this._emitPriorities(this._priorities().filter((_, i) => i !== index));
+  }
+  _prioritySection(root) {
+    const list = this._priorities();
+    root.appendChild(el("h3", { class: "section-title", text: "Priorities" }));
+    root.appendChild(el("p", { class: "hint", text: "Tags that say how urgent an item is, most urgent first — “Call the plumber #urgent”. An item with one gets a bar of its colour and its tag first; ordering by priority follows this list. Items with no priority go where “normal” sits, or last if it is not here." }));
+    if (!this._config.enable_tags) {
+      root.appendChild(el("p", { class: "hint warn", text: "Priorities are tags, so they show only where tags are switched on." }));
+    }
+    list.forEach((tag, i) => {
+      const preview = el("span", { class: "tag-preview filled", text: tag });
+      preview.style.setProperty("--tag-color", tagColor(tag, this._config.tags || {}, this._known));
+      root.appendChild(el("div", { class: "lane-row prio-row" }, [
+        el("div", { class: "prio-tools" }, [
+          this._button("mdi:arrow-up", "More urgent", () => this._movePriority(i, -1), i === 0),
+          this._button(
+            "mdi:arrow-down",
+            "Less urgent",
+            () => this._movePriority(i, 1),
+            i === list.length - 1
+          )
+        ]),
+        tag === NORMAL ? el("span", { class: "prio-normal", text: "Items with no priority" }) : preview,
+        el("span", { class: "spacer" }),
+        this._button("mdi:delete-outline", "Not a priority", () => this._removePriority(i))
+      ]));
+    });
+    this._priorityForm = this._form(
+      [{
+        name: "add_priority",
+        selector: { select: { mode: "dropdown", custom_value: true, options: this._priorityChoices() } }
+      }],
+      { add_priority: "" },
+      (ev) => this._addPriority(ev)
+    );
+    root.appendChild(el("div", { class: "add-row" }, [this._priorityForm]));
+  }
   _addLane(ev) {
     ev.stopPropagation();
     const entity = ev.detail.value && ev.detail.value.add;
@@ -1506,7 +1583,8 @@ var TodoKanbanCardEditor = class extends HTMLElement {
     if (!this._hass || !this._config) return;
     const lanes = this._config.lanes || [];
     const tagRows = this._tagRows();
-    if (this._built && this._laneCount === lanes.length && this._tagCount === tagRows.length) {
+    const prioKey = this._priorities().join("\0") + `|${!!this._config.enable_tags}`;
+    if (this._built && this._laneCount === lanes.length && this._tagCount === tagRows.length && this._prioKey === prioKey) {
       this._cardForm.hass = this._hass;
       this._cardForm.data = this._cardData();
       this._laneForms.forEach((form, i) => {
@@ -1526,6 +1604,7 @@ var TodoKanbanCardEditor = class extends HTMLElement {
         preview.classList.toggle("automatic", tagRows[i].automatic);
       });
       this._tagEnds.forEach((end, i) => end.replaceChildren(this._tagRowEnd(tagRows[i])));
+      if (this._priorityForm) this._priorityForm.hass = this._hass;
       if (this._tagsForm) {
         this._tagsForm.hass = this._hass;
         this._tagsForm.data = { enable_tags: !!this._config.enable_tags };
@@ -1593,10 +1672,12 @@ var TodoKanbanCardEditor = class extends HTMLElement {
         end
       ]));
     });
+    this._prioritySection(root);
     root.appendChild(el("p", { class: "hint", text: "Per-list overrides for folding, the add box and completed items are available in YAML, and are left alone by this editor. A list's order is set above." }));
     this._built = true;
     this._laneCount = lanes.length;
     this._tagCount = tagRows.length;
+    this._prioKey = prioKey;
   }
 };
 
