@@ -75,7 +75,8 @@ Lists can be reordered and removed there too — no YAML needed.
 
 The pickers are Home Assistant's own, so the entity list is filtered to your `todo`
 entities, the icon field previews as you type, and the colours are the theme palette.
-Per-list overrides (`hide_add`, `hide_completed`, `default_collapsed`, `sort`) are YAML-only,
+A list can also be given its own order there. The other per-list overrides (`hide_add`,
+`hide_completed`, `default_collapsed`) are YAML-only,
 and the editor leaves them alone if you have set them.
 
 The YAML underneath, for anyone who prefers it:
@@ -372,7 +373,8 @@ looking fine.
 ## Not there yet
 
 - The visual editor covers the lists, their names, icons and colours, the tag colours
-  and the card-wide options — but not the per-list overrides. Those stay in YAML.
+  the card-wide options and each list's order — but not the other per-list overrides.
+  Those stay in YAML.
 - No per-item due **time**, only dates.
 - No filtering or grouping by tag. Tags are shown and edited, not yet used to narrow the
   board down.

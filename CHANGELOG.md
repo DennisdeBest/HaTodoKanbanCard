@@ -16,8 +16,8 @@ due first and undated items last.
   sorted place, which the placeholder shows while you drag. Within its own lane it can
   be moved among the items due at the same time as it, and that order is saved; dropped
   anywhere else, it goes back to where it was.
-- The visual editor has an *Order* setting for the card. A lane's own `sort` is
-  YAML-only, like the other per-lane overrides.
+- The visual editor has an *Order* setting for the card, and one for each list, which
+  says *Same as the card* until a list is given an order of its own.
 
 ## 1.3.0
 

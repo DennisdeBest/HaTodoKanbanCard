@@ -1169,6 +1169,11 @@ var EDITOR_LABELS = {
   add: "Add a list",
   tag: "Tag"
 };
+var SORT_OPTIONS = [
+  { value: "manual", label: "As arranged — the order of each list" },
+  { value: "due_date", label: "By due date — soonest first, undated last" }
+];
+var INHERIT = "inherit";
 var CARD_SCHEMA = [
   { name: "title", selector: { text: {} } },
   {
@@ -1189,10 +1194,7 @@ var CARD_SCHEMA = [
     selector: {
       select: {
         mode: "dropdown",
-        options: [
-          { value: "manual", label: "As arranged — the order of each list" },
-          { value: "due_date", label: "By due date — soonest first, undated last" }
-        ]
+        options: SORT_OPTIONS
       }
     }
   },
@@ -1219,7 +1221,16 @@ var LANE_SCHEMA = [
       { name: "icon", selector: { icon: {} } }
     ]
   },
-  { name: "color", selector: { ui_color: { include_none: true, default_color: "none" } } }
+  { name: "color", selector: { ui_color: { include_none: true, default_color: "none" } } },
+  {
+    name: "sort",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: [{ value: INHERIT, label: "Same as the card" }, ...SORT_OPTIONS]
+      }
+    }
+  }
 ];
 var ADD_SCHEMA = [{ name: "add", selector: { entity: { domain: "todo" } } }];
 var tagSchema = [
@@ -1332,6 +1343,10 @@ var TodoKanbanCardEditor = class extends HTMLElement {
     else delete next.min_lane_width;
     this._emit(next);
   }
+  // A lane with no `sort` of its own follows the card, which the dropdown says in words.
+  _laneData(lane) {
+    return { ...lane, sort: lane.sort ?? INHERIT };
+  }
   _laneChanged(index, ev) {
     ev.stopPropagation();
     const v = ev.detail.value;
@@ -1341,6 +1356,8 @@ var TodoKanbanCardEditor = class extends HTMLElement {
       if (v[key]) lane[key] = v[key];
       else delete lane[key];
     }
+    if (v.sort && v.sort !== INHERIT) lane.sort = v.sort;
+    else delete lane.sort;
     const lanes = [...this._config.lanes];
     lanes[index] = lane;
     this._emit({ ...this._config, lanes });
@@ -1435,7 +1452,7 @@ var TodoKanbanCardEditor = class extends HTMLElement {
       this._cardForm.data = this._cardData();
       this._laneForms.forEach((form, i) => {
         form.hass = this._hass;
-        form.data = { ...lanes[i] };
+        form.data = this._laneData(lanes[i]);
       });
       this._addForm.hass = this._hass;
       this._tagForms.forEach((form, i) => {
@@ -1464,7 +1481,7 @@ var TodoKanbanCardEditor = class extends HTMLElement {
     root.appendChild(el("h3", { class: "section-title", text: "Lists" }));
     this._laneForms = [];
     lanes.forEach((lane, i) => {
-      const form = this._form(LANE_SCHEMA, { ...lane }, (ev) => this._laneChanged(i, ev));
+      const form = this._form(LANE_SCHEMA, this._laneData(lane), (ev) => this._laneChanged(i, ev));
       this._laneForms.push(form);
       root.appendChild(el("div", { class: "lane-row" }, [
         el("div", { class: "lane-tools" }, [
@@ -1517,7 +1534,7 @@ var TodoKanbanCardEditor = class extends HTMLElement {
         end
       ]));
     });
-    root.appendChild(el("p", { class: "hint", text: "Per-list overrides for folding, the add box and completed items are available in YAML, and are left alone by this editor." }));
+    root.appendChild(el("p", { class: "hint", text: "Per-list overrides for folding, the add box and completed items are available in YAML, and are left alone by this editor. A list's order is set above." }));
     this._built = true;
     this._laneCount = lanes.length;
     this._tagCount = tagRows.length;
