@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+**Sorting by due date.** `sort: due_date`, on the card or on one lane, shows the soonest
+due first and undated items last.
+
+- **Items due at the same time keep the list's order**, so arranging them by hand still
+  means something. A date with no time counts as the start of that day.
+- **It is a view, not a rewrite.** Home Assistant's own order is left alone, and
+  `sort: manual` (the default) brings it back. An item whose due date changes anywhere —
+  this card, the companion app, an automation — moves to its new place on its own, where
+  before it stayed put until dragged, and an automation could not drag it because
+  `todo/item/move` exists only in the WebSocket API.
+- **Dragging on a sorted lane.** Onto another lane, the item is added and lands at its
+  sorted place, which the placeholder shows while you drag. Within its own lane it can
+  be moved among the items due at the same time as it, and that order is saved; dropped
+  anywhere else, it goes back to where it was.
+- The visual editor has an *Order* setting for the card (as arranged, by due date, or by
+  priority), and one for each list, which says *Same as the card* until a list is given
+  an order of its own.
+
+**Priorities.** `priorities: [urgent, high, normal, low]` names the tags that mean a
+priority, most urgent first.
+
+- **An item with a priority stands out:** a bar in the tag's colour down its left edge,
+  and its priority chip first in the row and filled in rather than outlined. It needs
+  tags switched on, since a priority is a tag — `Call the plumber #urgent` — and so it
+  survives the companion app and the core to-do card like any other tag.
+- **`sort: priority`** puts the most urgent first, then sorts each priority by due date,
+  then keeps the list's order. An item with several priority tags takes the most urgent.
+- **Untagged items go where `normal` sits in the list**, or after every priority if it
+  is not there.
+- **The visual editor has a *Priorities* section** to build the list: pick from the
+  tags in use or type a new one, move them up or down, and place *Items with no
+  priority* (that is `normal`). It warns when tags are off, since then nothing shows.
+
 ## 1.3.0
 
 **Tags.** Write one into an item — `Milk #dairy` — and the card shows *Milk* with a

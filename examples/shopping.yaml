@@ -3,6 +3,10 @@
 # The board this card was written for. Three Local To-do lists; anything that turns out
 # to be more or less urgent than you thought gets dragged sideways instead of retyped.
 #
+# Urgency as a lane suits shopping, where you buy from one list at a time. Where a lane
+# already means something else — in progress, waiting — urgency can be a tag instead,
+# with `priorities`: see tasks.yaml.
+#
 # Pair it with a template sensor totalling the three, so a nav button can badge the
 # whole board rather than one list of it:
 #

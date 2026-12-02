@@ -1,6 +1,7 @@
 import { el } from "./dom.js";
 import { splitTags } from "./tags.js";
 import { tagColor } from "./colors.js";
+import { NORMAL } from "./sort.js";
 import EDITOR_STYLE from "./editor-styles.css";
 
 const EDITOR_LABELS = {
@@ -10,12 +11,22 @@ const EDITOR_LABELS = {
   hide_add: "Hide the add box",
   enable_tags: "Treat #words in an item as tags",
   min_lane_width: "Minimum list width",
+  sort: "Order",
   entity: "List",
   icon: "Icon",
   color: "Colour",
   add: "Add a list",
   tag: "Tag",
+  add_priority: "Add a priority",
 };
+
+// The orders a board can be shown in. A lane can also say "whatever the card says".
+const SORT_OPTIONS = [
+  { value: "manual", label: "As arranged — the order of each list" },
+  { value: "due_date", label: "By due date — soonest first, undated last" },
+  { value: "priority", label: "By priority, then due date" },
+];
+const INHERIT = "inherit";
 
 const CARD_SCHEMA = [
   { name: "title", selector: { text: {} } },
@@ -29,6 +40,15 @@ const CARD_SCHEMA = [
           { value: "false", label: "Always open" },
           { value: "true", label: "Always folded" },
         ],
+      },
+    },
+  },
+  {
+    name: "sort",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: SORT_OPTIONS,
       },
     },
   },
@@ -57,6 +77,15 @@ const LANE_SCHEMA = [
     ],
   },
   { name: "color", selector: { ui_color: { include_none: true, default_color: "none" } } },
+  {
+    name: "sort",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: [{ value: INHERIT, label: "Same as the card" }, ...SORT_OPTIONS],
+      },
+    },
+  },
 ];
 
 const ADD_SCHEMA = [{ name: "add", selector: { entity: { domain: "todo" } } }];
@@ -158,6 +187,7 @@ export class TodoKanbanCardEditor extends HTMLElement {
     return {
       title: c.title ?? "",
       default_collapsed: String(c.default_collapsed ?? "auto"),
+      sort: c.sort ?? "manual",
       hide_completed: !!c.hide_completed,
       hide_add: !!c.hide_add,
       min_lane_width: c.min_lane_width ?? 270,
@@ -175,6 +205,8 @@ export class TodoKanbanCardEditor extends HTMLElement {
     if (fold === "auto" || fold === undefined) delete next.default_collapsed;
     else next.default_collapsed = fold === "true";
 
+    if (v.sort && v.sort !== "manual") next.sort = v.sort; else delete next.sort;
+
     if (v.hide_completed) next.hide_completed = true; else delete next.hide_completed;
     if (v.hide_add) next.hide_add = true; else delete next.hide_add;
 
@@ -182,6 +214,11 @@ export class TodoKanbanCardEditor extends HTMLElement {
     if (width && width !== 270) next.min_lane_width = width; else delete next.min_lane_width;
 
     this._emit(next);
+  }
+
+  // A lane with no `sort` of its own follows the card, which the dropdown says in words.
+  _laneData(lane) {
+    return { ...lane, sort: lane.sort ?? INHERIT };
   }
 
   _laneChanged(index, ev) {
@@ -192,6 +229,7 @@ export class TodoKanbanCardEditor extends HTMLElement {
     for (const key of ["title", "icon", "color"]) {
       if (v[key]) lane[key] = v[key]; else delete lane[key];
     }
+    if (v.sort && v.sort !== INHERIT) lane.sort = v.sort; else delete lane.sort;
     const lanes = [...this._config.lanes];
     lanes[index] = lane;
     this._emit({ ...this._config, lanes });
@@ -248,6 +286,91 @@ export class TodoKanbanCardEditor extends HTMLElement {
       row.tag === tag ? { ...row, color: "" } : row));
   }
 
+  // ---------------------------------------------------------------- priorities
+
+  _priorities() {
+    return Array.isArray(this._config.priorities) ? this._config.priorities : [];
+  }
+
+  _emitPriorities(list) {
+    const next = { ...this._config };
+    if (list.length) next.priorities = list; else delete next.priorities;
+    this._emit(next);
+  }
+
+  /*
+   * What the add dropdown offers: every tag in play that is not a priority yet, and
+   * `normal` — which is not a tag anyone writes, but the marker for where items with no
+   * priority go. It is a dropdown that takes typing too, so a priority can be set up
+   * before any item carries it.
+   */
+  _priorityChoices() {
+    const taken = new Set(this._priorities());
+    const choices = [...this._known];
+    if (!choices.includes(NORMAL)) choices.push(NORMAL);
+    return choices.filter((t) => !taken.has(t)).map((t) => ({
+      value: t,
+      label: t === NORMAL ? `${NORMAL} — where items with no priority go` : t,
+    }));
+  }
+
+  _addPriority(ev) {
+    ev.stopPropagation();
+    const value = String((ev.detail.value && ev.detail.value.add_priority) || "")
+      .trim().replace(/^#/, "");
+    if (!value || this._priorities().includes(value)) return;
+    this._emitPriorities([...this._priorities(), value]);
+  }
+
+  _movePriority(index, delta) {
+    const list = [...this._priorities()];
+    const to = index + delta;
+    if (to < 0 || to >= list.length) return;
+    [list[index], list[to]] = [list[to], list[index]];
+    this._emitPriorities(list);
+  }
+
+  _removePriority(index) {
+    this._emitPriorities(this._priorities().filter((_, i) => i !== index));
+  }
+
+  _prioritySection(root) {
+    const list = this._priorities();
+    root.appendChild(el("h3", { class: "section-title", text: "Priorities" }));
+    root.appendChild(el("p", { class: "hint", text:
+      "Tags that say how urgent an item is, most urgent first — “Call the plumber " +
+      "#urgent”. An item with one gets a bar of its colour and its tag first; " +
+      "ordering by priority follows this list. Items with no priority go where " +
+      "“normal” sits, or last if it is not here." }));
+    if (!this._config.enable_tags) {
+      root.appendChild(el("p", { class: "hint warn", text:
+        "Priorities are tags, so they show only where tags are switched on." }));
+    }
+    list.forEach((tag, i) => {
+      const preview = el("span", { class: "tag-preview filled", text: tag });
+      preview.style.setProperty("--tag-color", tagColor(tag, this._config.tags || {}, this._known));
+      root.appendChild(el("div", { class: "lane-row prio-row" }, [
+        el("div", { class: "prio-tools" }, [
+          this._button("mdi:arrow-up", "More urgent", () => this._movePriority(i, -1), i === 0),
+          this._button("mdi:arrow-down", "Less urgent", () => this._movePriority(i, 1),
+            i === list.length - 1),
+        ]),
+        tag === NORMAL
+          ? el("span", { class: "prio-normal", text: "Items with no priority" })
+          : preview,
+        el("span", { class: "spacer" }),
+        this._button("mdi:delete-outline", "Not a priority", () => this._removePriority(i)),
+      ]));
+    });
+    this._priorityForm = this._form(
+      [{ name: "add_priority",
+         selector: { select: { mode: "dropdown", custom_value: true, options: this._priorityChoices() } } }],
+      { add_priority: "" },
+      (ev) => this._addPriority(ev)
+    );
+    root.appendChild(el("div", { class: "add-row" }, [this._priorityForm]));
+  }
+
   _addLane(ev) {
     ev.stopPropagation();
     const entity = ev.detail.value && ev.detail.value.add;
@@ -293,12 +416,14 @@ export class TodoKanbanCardEditor extends HTMLElement {
     // Rebuild only when the number of lanes changes; otherwise refresh the existing
     // forms in place so the field being typed into keeps focus.
     const tagRows = this._tagRows();
-    if (this._built && this._laneCount === lanes.length && this._tagCount === tagRows.length) {
+    const prioKey = this._priorities().join("\u0000") + `|${!!this._config.enable_tags}`;
+    if (this._built && this._laneCount === lanes.length && this._tagCount === tagRows.length
+        && this._prioKey === prioKey) {
       this._cardForm.hass = this._hass;
       this._cardForm.data = this._cardData();
       this._laneForms.forEach((form, i) => {
         form.hass = this._hass;
-        form.data = { ...lanes[i] };
+        form.data = this._laneData(lanes[i]);
       });
       this._addForm.hass = this._hass;
       this._tagForms.forEach((form, i) => {
@@ -315,6 +440,7 @@ export class TodoKanbanCardEditor extends HTMLElement {
       });
       // ...and the end of the row swaps between the "auto" marker and the reset button.
       this._tagEnds.forEach((end, i) => end.replaceChildren(this._tagRowEnd(tagRows[i])));
+      if (this._priorityForm) this._priorityForm.hass = this._hass;
       if (this._tagsForm) {
         this._tagsForm.hass = this._hass;
         this._tagsForm.data = { enable_tags: !!this._config.enable_tags };
@@ -332,7 +458,7 @@ export class TodoKanbanCardEditor extends HTMLElement {
     root.appendChild(el("h3", { class: "section-title", text: "Lists" }));
     this._laneForms = [];
     lanes.forEach((lane, i) => {
-      const form = this._form(LANE_SCHEMA, { ...lane }, (ev) => this._laneChanged(i, ev));
+      const form = this._form(LANE_SCHEMA, this._laneData(lane), (ev) => this._laneChanged(i, ev));
       this._laneForms.push(form);
       root.appendChild(el("div", { class: "lane-row" }, [
         el("div", { class: "lane-tools" }, [
@@ -390,12 +516,15 @@ export class TodoKanbanCardEditor extends HTMLElement {
       ]));
     });
 
+    this._prioritySection(root);
+
     root.appendChild(el("p", { class: "hint", text:
       "Per-list overrides for folding, the add box and completed items are available " +
-      "in YAML, and are left alone by this editor." }));
+      "in YAML, and are left alone by this editor. A list's order is set above." }));
 
     this._built = true;
     this._laneCount = lanes.length;
     this._tagCount = tagRows.length;
+    this._prioKey = prioKey;
   }
 }

@@ -88,11 +88,11 @@ describe("the editor form", () => {
     assert.ok(cardForm() && addLaneForm());
   });
 
-  test("asks for a todo entity picker, an icon and a colour", () => {
+  test("asks for a todo entity picker, an icon, a colour and an order", () => {
     const { laneForms } = editor();
     const lane = laneForms()[0];
     const names = lane.schema.flatMap((f) => (f.schema ? f.schema : [f])).map((f) => f.name);
-    assert.deepEqual(names, ["entity", "title", "icon", "color"]);
+    assert.deepEqual(names, ["entity", "title", "icon", "color", "sort"]);
     assert.deepEqual(lane.schema[0].selector, { entity: { domain: "todo" } });
     assert.ok(lane.schema[2].selector.ui_color);
   });
@@ -100,8 +100,8 @@ describe("the editor form", () => {
   test("passes each lane's own values down", () => {
     const { laneForms } = editor();
     assert.deepEqual(laneForms()[0].data,
-      { entity: "todo.urgent", title: "Urgent", icon: "mdi:alert-octagon", color: "red" });
-    assert.deepEqual(laneForms()[1].data, { entity: "todo.normal" });
+      { entity: "todo.urgent", title: "Urgent", icon: "mdi:alert-octagon", color: "red", sort: "inherit" });
+    assert.deepEqual(laneForms()[1].data, { entity: "todo.normal", sort: "inherit" });
   });
 });
 
@@ -121,6 +121,14 @@ describe("editing", () => {
     assert.deepEqual(changes[0].lanes[0], { entity: "todo.urgent" });
   });
 
+  test("a lane can sort on its own, and following the card writes nothing", () => {
+    const { laneForms, changes } = editor();
+    laneForms()[1].emit({ entity: "todo.normal", sort: "due_date" });
+    assert.deepEqual(changes[0].lanes[1], { entity: "todo.normal", sort: "due_date" });
+    laneForms()[1].emit({ entity: "todo.normal", sort: "inherit" });
+    assert.deepEqual(changes[1].lanes[1], { entity: "todo.normal" });
+  });
+
   test("a lane change with no entity is ignored", () => {
     const { laneForms, cardForm, addLaneForm, changes } = editor();
     laneForms()[0].emit({ entity: "", title: "orphan" });
@@ -137,6 +145,14 @@ describe("editing", () => {
     assert.ok(!("default_collapsed" in c), "auto is the default and should not be written");
     assert.ok(!("hide_add" in c));
     assert.ok(!("min_lane_width" in c));
+  });
+
+  test("sorting by due date is written out, and manual (the default) is not", () => {
+    const { cardForm, changes } = editor();
+    cardForm().emit({ title: "", default_collapsed: "auto", sort: "due_date", min_lane_width: 270 });
+    assert.equal(changes[0].sort, "due_date");
+    cardForm().emit({ title: "", default_collapsed: "auto", sort: "manual", min_lane_width: 270 });
+    assert.ok(!("sort" in changes[1]));
   });
 
   test("folding converts the dropdown's string back to a boolean", () => {
@@ -375,5 +391,76 @@ describe("tag colours in the editor", () => {
     for (const config of changes) {
       assert.doesNotThrow(() => document.createElement("todo-kanban-card").setConfig(config));
     }
+  });
+});
+
+describe("priorities in the editor", () => {
+  function prioEditor(config) {
+    const { hass } = makeHass({
+      "todo.urgent": [{ uid: "1", summary: "Leak #urgent #maison", status: "needs_action" }],
+    }, []);
+    const el = document.createElement("todo-kanban-card-editor");
+    el.setConfig(structuredClone(config));
+    el.hass = hass;
+    document.body.appendChild(el);
+    const changes = [];
+    el.addEventListener("config-changed", (ev) => changes.push(ev.detail.config));
+    const rows = () => [...el.shadowRoot.querySelectorAll(".prio-row")];
+    const addForm = () => [...el.shadowRoot.querySelectorAll("ha-form")]
+      .find((f) => f.schema[0] && f.schema[0].name === "add_priority");
+    const buttons = (row) => [...row.querySelectorAll("button")];
+    return { el, changes, rows, addForm, buttons };
+  }
+  const BASE = { enable_tags: true, lanes: [{ entity: "todo.urgent" }] };
+
+  test("one row per priority, in order, with normal shown in words", async () => {
+    const { rows } = prioEditor({ ...BASE, priorities: ["urgent", "normal", "low"] });
+    await tick();
+    assert.deepEqual(rows().map((r) => r.textContent), ["urgent", "Items with no priority", "low"]);
+  });
+
+  test("adding offers tags in use and normal, but not what is already a priority", async () => {
+    const { addForm, changes } = prioEditor({ ...BASE, priorities: ["urgent"] });
+    await tick();
+    const offered = addForm().schema[0].selector.select.options.map((o) => o.value);
+    assert.ok(offered.includes("maison"));
+    assert.ok(offered.includes("normal"));
+    assert.ok(!offered.includes("urgent"));
+    assert.equal(addForm().schema[0].selector.select.custom_value, true);
+    addForm().emit({ add_priority: "#low" });
+    assert.deepEqual(changes[0].priorities, ["urgent", "low"]);
+  });
+
+  test("adding one that is already there, or nothing, changes nothing", async () => {
+    const { addForm, changes } = prioEditor({ ...BASE, priorities: ["urgent"] });
+    await tick();
+    addForm().emit({ add_priority: "urgent" });
+    addForm().emit({ add_priority: "  " });
+    assert.equal(changes.length, 0);
+  });
+
+  test("priorities move up and down, and removing the last one drops the key", async () => {
+    const { rows, buttons, changes } = prioEditor({ ...BASE, priorities: ["urgent", "low"] });
+    await tick();
+    buttons(rows()[1])[0].click();              // low: more urgent
+    assert.deepEqual(changes[0].priorities, ["low", "urgent"]);
+    assert.ok(buttons(rows()[0])[0].disabled, "the first cannot move up");
+    buttons(rows()[0]).at(-1).click();          // remove
+    buttons(rows()[0]).at(-1).click();
+    assert.ok(!("priorities" in changes.at(-1)));
+  });
+
+  test("warns when tags are off, since priorities are tags", async () => {
+    const { el } = prioEditor({ lanes: [{ entity: "todo.urgent" }], priorities: ["urgent"] });
+    await tick();
+    assert.ok(el.shadowRoot.querySelector(".hint.warn"));
+  });
+
+  test("every config it emits is one the card accepts", async () => {
+    const { addForm, changes } = prioEditor(BASE);
+    await tick();
+    addForm().emit({ add_priority: "urgent" });
+    const card = document.createElement("todo-kanban-card");
+    assert.doesNotThrow(() => card.setConfig(changes[0]));
   });
 });

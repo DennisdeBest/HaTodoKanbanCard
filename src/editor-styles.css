@@ -35,3 +35,13 @@
   font-size: 11px; color: var(--secondary-text-color);
 }
 .tag-row-end { flex: none; display: grid; place-items: center; min-width: 32px; }
+
+.prio-row { gap: 10px; align-items: center; }
+.prio-tools { display: flex; gap: 2px; }
+.tag-preview.filled {
+  background: var(--tag-color, var(--secondary-text-color)); border-color: transparent;
+  color: var(--text-primary-color, #fff); font-weight: 600;
+}
+.prio-normal { font-size: 13px; font-style: italic; color: var(--secondary-text-color); }
+.spacer { flex: 1; }
+.hint.warn { color: var(--warning-color, #ff9800); }

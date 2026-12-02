@@ -69,6 +69,12 @@ ha-card { padding: 8px 8px 12px; }
   color: var(--tag-color, var(--secondary-text-color));
   border: 1px solid currentColor; opacity: .95;
 }
+/* A priority: the tag filled with its colour, and a bar of it down the item's edge. */
+.tag.prio-tag {
+  background: var(--tag-color); border-color: transparent;
+  color: var(--text-primary-color, #fff); font-weight: 600;
+}
+.item.prio { box-shadow: inset 3px 0 0 var(--prio-color); }
 .due.soon { color: var(--warning-color, #ff9800); }
 .due.overdue { color: var(--error-color); }
 .note { --mdc-icon-size: 14px; color: var(--secondary-text-color); }
