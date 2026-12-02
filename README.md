@@ -31,6 +31,8 @@ a row — to another position, or to another lane:
 - Tick items off, add new ones, and fold away the completed ones per lane.
 - **Fold a lane** by clicking its header. A lane with nothing left in it starts folded,
   which keeps a five-lane board readable.
+- **Sort by due date**, on the whole board or one lane: soonest first, undated last. An
+  item whose date changes moves by itself; your own order is kept for the rest.
 - **Tags**, written straight into the item: `Milk #dairy` shows as *Milk* with a `dairy`
   chip. Every tag gets a colour, chosen for it or by it.
 - **Live**: one `todo/item/subscribe` per lane, so the board follows changes from the
@@ -218,7 +220,7 @@ worked examples are in [`examples/`](examples/):
 |---|---|
 | [`shopping.yaml`](examples/shopping.yaml) | Urgent / Normal / Long haul — the list this was written for. |
 | [`project-board.yaml`](examples/project-board.yaml) | Backlog / Doing / Done. Dragging right is the whole interaction. |
-| [`chores.yaml`](examples/chores.yaml) | One lane per room, completed items hidden, narrower lanes. |
+| [`chores.yaml`](examples/chores.yaml) | One lane per room, completed items hidden, narrower lanes, soonest due first. |
 | [`meal-plan.yaml`](examples/meal-plan.yaml) | A lane per day, so a meal can be dragged to another evening. |
 
 A project board — lanes pinned open, and nothing typed straight into Done:
@@ -372,7 +374,7 @@ looking fine.
 
 ## Not there yet
 
-- The visual editor covers the lists, their names, icons and colours, the tag colours
+- The visual editor covers the lists, their names, icons and colours, the tag colours,
   the card-wide options and each list's order — but not the other per-list overrides.
   Those stay in YAML.
 - No per-item due **time**, only dates.
