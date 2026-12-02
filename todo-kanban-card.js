@@ -169,6 +169,44 @@ function tagColor(tag, configured, allTags) {
   return computeCssColor(TAG_PALETTE[hashOf(String(tag)) % TAG_PALETTE.length]);
 }
 
+// src/sort.js
+var SORT_MODES = ["manual", "due_date"];
+function dueKey(item) {
+  const due = item && item.due;
+  if (!due) return Infinity;
+  const text = String(due);
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(text) ? (/* @__PURE__ */ new Date(`${text}T00:00:00`)).getTime() : new Date(text).getTime();
+  return Number.isNaN(time) ? Infinity : time;
+}
+function compareItems(a, b, mode) {
+  if (mode === "due_date") {
+    const x = dueKey(a);
+    const y = dueKey(b);
+    if (x === y) return 0;
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+function sortItems(items, mode) {
+  const list = [...items || []];
+  if (!mode || mode === "manual") return list;
+  return list.sort((a, b) => compareItems(a, b, mode));
+}
+function anchorFor(list, item, prev, next, mode) {
+  if (prev && compareItems(prev, item, mode) === 0) {
+    return { place: true, previousUid: prev.uid };
+  }
+  if (next && compareItems(next, item, mode) === 0) {
+    const rest = list.filter((i) => i.uid !== item.uid);
+    const at = rest.findIndex((i) => i.uid === next.uid);
+    return { place: true, previousUid: at > 0 ? rest[at - 1].uid : null };
+  }
+  return { place: false };
+}
+function landingBefore(shown, item, mode) {
+  return shown.find((other) => compareItems(item, other, mode) < 0) || null;
+}
+
 // src/styles.css
 var styles_default = "/* Styles for the board. Bundled into the card at build time. */\n:host { display: block; }\n[hidden] { display: none !important; }\nha-card { padding: 8px 8px 12px; }\n.card-title {\n  font-size: var(--ha-font-size-l, 20px); font-weight: 500;\n  margin: 8px 8px 4px; color: var(--primary-text-color);\n}\n.error {\n  display: flex; align-items: center; gap: 8px; margin: 4px 8px 8px; padding: 8px 12px;\n  border-radius: 10px; background: rgba(var(--rgb-error-color, 219,68,55), 0.12);\n  color: var(--error-color); font-size: 13px;\n}\n.board {\n  display: grid; gap: 8px;\n  grid-template-columns: repeat(auto-fit, minmax(var(--lane-min, 270px), 1fr));\n}\n.lane {\n  --lane-accent: var(--primary-color);\n  display: flex; flex-direction: column; min-width: 0;\n  border-radius: 12px; padding: 4px 6px 6px;\n  background: var(--secondary-background-color, rgba(127,127,127,0.08));\n  border: 1px solid transparent;\n}\n.lane.drop-target { border-color: var(--lane-accent); }\n.lane.collapsed .items,\n.lane.collapsed .add,\n.lane.collapsed .done-wrap,\n.lane.gone .items,\n.lane.gone .add,\n.lane.gone .done-wrap { display: none; }\n.lane-head {\n  display: flex; align-items: center; gap: 8px; padding: 8px 6px; cursor: pointer;\n  user-select: none;\n}\n.lane-icon { color: var(--lane-accent); --mdc-icon-size: 20px; }\n.lane-title {\n  flex: 1; min-width: 0; font-weight: 500; color: var(--primary-text-color);\n  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\n}\n.count {\n  min-width: 22px; padding: 1px 7px; border-radius: 11px; text-align: center;\n  font-size: 12px; font-weight: 600; color: var(--text-primary-color, #fff);\n  background: var(--lane-accent);\n}\n.count.done { background: none; color: var(--success-color, #4caf50); --mdc-icon-size: 20px; }\n.chev { color: var(--secondary-text-color); --mdc-icon-size: 20px; }\n.items { display: flex; flex-direction: column; gap: 2px; }\n.empty, .missing { padding: 10px 8px; color: var(--secondary-text-color); font-size: 13px; }\n.item {\n  display: flex; align-items: center; gap: 6px; padding: 4px 2px 4px 4px;\n  border-radius: 8px; background: var(--card-background-color);\n}\n.item.dragging { opacity: 0.35; }\n.item.completed .summary { text-decoration: line-through; color: var(--secondary-text-color); }\n.item-wrap { display: flex; flex-direction: column; gap: 2px; }\n.check { flex: none; width: 18px; height: 18px; accent-color: var(--lane-accent); }\n.label {\n  flex: 1; min-width: 0; cursor: pointer; padding: 4px 2px;\n  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;\n}\n.summary { color: var(--primary-text-color); font-size: 14px; word-break: break-word; }\n.due {\n  font-size: 11px; padding: 1px 6px; border-radius: 8px; color: var(--secondary-text-color);\n  background: rgba(127,127,127,0.16);\n}\n.tag {\n  font-size: 11px; padding: 0 7px; border-radius: 9px; white-space: nowrap;\n  color: var(--tag-color, var(--secondary-text-color));\n  border: 1px solid currentColor; opacity: .95;\n}\n.due.soon { color: var(--warning-color, #ff9800); }\n.due.overdue { color: var(--error-color); }\n.note { --mdc-icon-size: 14px; color: var(--secondary-text-color); }\n.grip {\n  flex: none; display: grid; place-items: center; width: 30px; height: 30px;\n  color: var(--secondary-text-color); cursor: grab; touch-action: none;\n}\n.grip:active { cursor: grabbing; }\n.ghost {\n  position: fixed; z-index: 10; pointer-events: none; opacity: 0.95;\n  box-shadow: var(--ha-card-box-shadow, 0 4px 14px rgba(0,0,0,0.35));\n}\n.placeholder {\n  height: 30px; border-radius: 8px; border: 2px dashed var(--lane-accent); opacity: 0.7;\n}\n.add { padding: 6px 2px 2px; }\n.add-row { display: flex; align-items: center; gap: 4px; }\n.tag-btn {\n  flex: none; display: grid; place-items: center; width: 30px; height: 30px;\n  border: none; border-radius: 8px; cursor: pointer;\n  background: transparent; color: var(--secondary-text-color);\n}\n.tag-btn:hover { background: rgba(127,127,127,.16); color: var(--primary-text-color); }\n.tag-btn ha-icon { --mdc-icon-size: 18px; }\n.tag-suggest { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 2px 0; }\n.tag-chip { padding: 2px 9px; font-size: 12px; }\n/* Off: the tag's own colour, muted right down. On: the colour itself, filled. A tag\n   whose colour is grey is admittedly harder to read either way — worth it for every\n   other tag showing what it will actually look like. */\n.tag-chip {\n  color: var(--tag-color, var(--secondary-text-color));\n  border-color: currentColor; opacity: .45;\n}\n.tag-chip.on {\n  opacity: 1;\n  background: var(--tag-color, var(--lane-accent));\n  border-color: transparent;\n  color: var(--text-primary-color, #fff);\n}\n.no-tags { font-size: 12px; color: var(--secondary-text-color); padding: 2px; }\n.field {\n  flex: 1; min-width: 0; box-sizing: border-box; padding: 7px 10px; border-radius: 8px;\n  border: 1px solid var(--divider-color); background: var(--card-background-color);\n  color: var(--primary-text-color); font: inherit; font-size: 14px;\n}\n.field:focus { outline: none; border-color: var(--lane-accent); }\n.field.short { flex: 0 0 auto; width: 9.5em; }\n.icon-btn {\n  flex: none; display: grid; place-items: center; width: 34px; height: 34px;\n  border: none; border-radius: 8px; cursor: pointer;\n  background: var(--lane-accent); color: var(--text-primary-color, #fff);\n}\n.editor {\n  display: flex; flex-direction: column; gap: 6px;\n  padding: 8px; margin: 0 0 2px; border-radius: 8px;\n  background: var(--card-background-color);\n  border: 1px solid var(--divider-color);\n}\n.editor .row { display: flex; gap: 6px; align-items: flex-start; }\n.moveto { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }\n.moveto-label { font-size: 12px; color: var(--secondary-text-color); }\n.actions { display: flex; align-items: center; gap: 6px; }\n.spacer { flex: 1; }\n.chip {\n  display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px;\n  border-radius: 14px; border: 1px solid var(--divider-color); cursor: pointer;\n  background: transparent; color: var(--primary-text-color); font: inherit; font-size: 13px;\n}\n.chip ha-icon { --mdc-icon-size: 16px; }\n.chip.primary { background: var(--lane-accent); border-color: transparent; color: var(--text-primary-color, #fff); }\n.chip.danger { color: var(--error-color); }\n.link {\n  display: inline-flex; align-items: center; gap: 2px; padding: 4px 2px;\n  background: none; border: none; cursor: pointer; font: inherit; font-size: 13px;\n  color: var(--secondary-text-color);\n}\n.link ha-icon { --mdc-icon-size: 18px; }\n.link.danger { color: var(--error-color); margin-left: auto; }\n.done-head { display: flex; align-items: center; padding: 2px 4px; }\n.done-items { opacity: 0.75; }\n`;\n\n/*\n * The visual editor — what you get when you add the card from the picker rather than\n * writing YAML. Pick the lists, name them, give them an icon and a colour.\n *\n * Built on Home Assistant's own `<ha-form>`, so the entity picker, icon picker and\n * colour picker are the real ones: themed, translated, and behaving the way they do\n * everywhere else. Nothing here is imported — those elements are already defined in a\n * dashboard, which is the only place this element is ever created.\n *\n * Two rules it follows, both learned the hard way in the card itself:\n *\n * * **The forms are built once and only their `.data` is updated.** Rebuilding them on\n *   every keystroke would take focus out of the field being typed into.\n * * **It never emits an invalid config.** A lane with no entity would throw in\n *   `setConfig` and break the live preview, so a lane is only appended once a list has\n *   actually been chosen, and the last one cannot be removed.\n *\n * Anything the editor does not cover — per-lane `hide_add`, `hide_completed` and\n * `default_collapsed\n";
 
@@ -187,6 +225,9 @@ var DEFAULTS = {
   // and a card update should not quietly start eating it.
   enable_tags: false,
   min_lane_width: 270,
+  // "manual" shows each list in its own order. "due_date" shows the soonest due first
+  // and undated items last, keeping list order between items due at the same time.
+  sort: "manual",
   // tag name -> colour. Any tag not listed here still shows, in a neutral chip.
   tags: {}
 };
@@ -231,6 +272,11 @@ var TodoKanbanCard = class extends HTMLElement {
     });
     if (config.tags !== void 0 && (typeof config.tags !== "object" || config.tags === null || Array.isArray(config.tags))) {
       throw new Error("todo-kanban-card: `tags` must be a map of tag name to colour");
+    }
+    for (const [where, value] of [["the card", config.sort], ...lanes.map((l) => [l.entity, l.sort])]) {
+      if (value !== void 0 && !SORT_MODES.includes(value)) {
+        throw new Error(`todo-kanban-card: \`sort\` on ${where} must be one of ${SORT_MODES.join(", ")}`);
+      }
     }
     const collapse = config.default_collapsed;
     if (collapse !== void 0 && !["auto", true, false].includes(collapse)) {
@@ -571,11 +617,51 @@ var TodoKanbanCard = class extends HTMLElement {
     else list.appendChild(this._drag.placeholder);
     let prev = this._drag.placeholder.previousElementSibling;
     while (prev && !prev.hasAttribute("data-uid")) prev = prev.previousElementSibling;
+    const lane = this._config.lanes.find((l) => l.entity === entity) || {};
+    const mode = this._opt(lane, "sort");
+    if (mode !== "manual") {
+      this._drag.target = this._sortedDrop(entity, list, prev, mode);
+      return;
+    }
     this._drag.target = {
       entity,
       beforeUid: prev ? prev.getAttribute("data-uid") : null,
       append: false
     };
+  }
+  /*
+   * A drop on a sorted lane. The item can only be placed among its equals — items due
+   * at the same time — because anywhere else the sort would put it straight back. So
+   * where the pointer is between equals the placeholder stays put and that position is
+   * saved; anywhere else the placeholder jumps to where the item will really land: its
+   * old place in its own lane (nothing is saved), or its sorted place in another one
+   * (added at the end of the list, which puts it last among its equals).
+   */
+  _sortedDrop(entity, list, prevRow, mode) {
+    const drag = this._drag;
+    const all = this._items[entity] || [];
+    const byUid = new Map(all.map((i) => [i.uid, i]));
+    while (prevRow && (!prevRow.hasAttribute("data-uid") || prevRow === drag.row)) {
+      prevRow = prevRow.previousElementSibling;
+    }
+    let nextRow = drag.placeholder.nextElementSibling;
+    while (nextRow && (!nextRow.hasAttribute("data-uid") || nextRow === drag.row)) {
+      nextRow = nextRow.nextElementSibling;
+    }
+    const prev = prevRow ? byUid.get(prevRow.getAttribute("data-uid")) : null;
+    const next = nextRow ? byUid.get(nextRow.getAttribute("data-uid")) : null;
+    const anchor = anchorFor(all, drag.item, prev, next, mode);
+    if (anchor.place) return { entity, beforeUid: anchor.previousUid, append: false };
+    if (entity === drag.from) {
+      if (drag.row.parentNode === list) list.insertBefore(drag.placeholder, drag.row);
+      return { entity, stay: true };
+    }
+    const shown = sortItems(all.filter((i) => i.status !== "completed"), mode);
+    const before = landingBefore(shown, drag.item, mode);
+    const beforeRow = before && [...list.children].find((n) => n.getAttribute("data-uid") === before.uid);
+    if (beforeRow) list.insertBefore(drag.placeholder, beforeRow);
+    else list.appendChild(drag.placeholder);
+    return { entity, beforeUid: null, append: true };
   }
   _clearDropTargets(except) {
     this.shadowRoot.querySelectorAll(".lane.drop-target").forEach((l) => {
@@ -592,7 +678,7 @@ var TodoKanbanCard = class extends HTMLElement {
     this._clearDropTargets(null);
     this._drag = null;
     const target = drag.target;
-    if (target) {
+    if (target && !target.stay) {
       if (target.entity === drag.from) {
         const current = (this._items[drag.from] || []).map((i) => i.uid);
         const at = current.indexOf(drag.item.uid);
@@ -711,7 +797,8 @@ var TodoKanbanCard = class extends HTMLElement {
     const entity = lane.entity;
     const { head, missing, items, done } = laneEl._parts;
     const all = this._items[entity] || [];
-    const open = all.filter((i) => i.status !== "completed");
+    const open = sortItems(all.filter((i) => i.status !== "completed"), this._opt(lane, "sort"));
+    laneEl.classList.toggle("sorted", this._opt(lane, "sort") !== "manual");
     const doneItems = this._opt(lane, "hide_completed") ? [] : all.filter((i) => i.status === "completed");
     const stateObj = this._hass && this._hass.states[entity];
     const title = lane.title || stateObj && stateObj.attributes.friendly_name || entity;
@@ -1075,12 +1162,18 @@ var EDITOR_LABELS = {
   hide_add: "Hide the add box",
   enable_tags: "Treat #words in an item as tags",
   min_lane_width: "Minimum list width",
+  sort: "Order",
   entity: "List",
   icon: "Icon",
   color: "Colour",
   add: "Add a list",
   tag: "Tag"
 };
+var SORT_OPTIONS = [
+  { value: "manual", label: "As arranged — the order of each list" },
+  { value: "due_date", label: "By due date — soonest first, undated last" }
+];
+var INHERIT = "inherit";
 var CARD_SCHEMA = [
   { name: "title", selector: { text: {} } },
   {
@@ -1093,6 +1186,15 @@ var CARD_SCHEMA = [
           { value: "false", label: "Always open" },
           { value: "true", label: "Always folded" }
         ]
+      }
+    }
+  },
+  {
+    name: "sort",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: SORT_OPTIONS
       }
     }
   },
@@ -1119,7 +1221,16 @@ var LANE_SCHEMA = [
       { name: "icon", selector: { icon: {} } }
     ]
   },
-  { name: "color", selector: { ui_color: { include_none: true, default_color: "none" } } }
+  { name: "color", selector: { ui_color: { include_none: true, default_color: "none" } } },
+  {
+    name: "sort",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: [{ value: INHERIT, label: "Same as the card" }, ...SORT_OPTIONS]
+      }
+    }
+  }
 ];
 var ADD_SCHEMA = [{ name: "add", selector: { entity: { domain: "todo" } } }];
 var tagSchema = [
@@ -1206,6 +1317,7 @@ var TodoKanbanCardEditor = class extends HTMLElement {
     return {
       title: c.title ?? "",
       default_collapsed: String(c.default_collapsed ?? "auto"),
+      sort: c.sort ?? "manual",
       hide_completed: !!c.hide_completed,
       hide_add: !!c.hide_add,
       min_lane_width: c.min_lane_width ?? 270
@@ -1220,6 +1332,8 @@ var TodoKanbanCardEditor = class extends HTMLElement {
     const fold = v.default_collapsed;
     if (fold === "auto" || fold === void 0) delete next.default_collapsed;
     else next.default_collapsed = fold === "true";
+    if (v.sort && v.sort !== "manual") next.sort = v.sort;
+    else delete next.sort;
     if (v.hide_completed) next.hide_completed = true;
     else delete next.hide_completed;
     if (v.hide_add) next.hide_add = true;
@@ -1228,6 +1342,10 @@ var TodoKanbanCardEditor = class extends HTMLElement {
     if (width && width !== 270) next.min_lane_width = width;
     else delete next.min_lane_width;
     this._emit(next);
+  }
+  // A lane with no `sort` of its own follows the card, which the dropdown says in words.
+  _laneData(lane) {
+    return { ...lane, sort: lane.sort ?? INHERIT };
   }
   _laneChanged(index, ev) {
     ev.stopPropagation();
@@ -1238,6 +1356,8 @@ var TodoKanbanCardEditor = class extends HTMLElement {
       if (v[key]) lane[key] = v[key];
       else delete lane[key];
     }
+    if (v.sort && v.sort !== INHERIT) lane.sort = v.sort;
+    else delete lane.sort;
     const lanes = [...this._config.lanes];
     lanes[index] = lane;
     this._emit({ ...this._config, lanes });
@@ -1332,7 +1452,7 @@ var TodoKanbanCardEditor = class extends HTMLElement {
       this._cardForm.data = this._cardData();
       this._laneForms.forEach((form, i) => {
         form.hass = this._hass;
-        form.data = { ...lanes[i] };
+        form.data = this._laneData(lanes[i]);
       });
       this._addForm.hass = this._hass;
       this._tagForms.forEach((form, i) => {
@@ -1361,7 +1481,7 @@ var TodoKanbanCardEditor = class extends HTMLElement {
     root.appendChild(el("h3", { class: "section-title", text: "Lists" }));
     this._laneForms = [];
     lanes.forEach((lane, i) => {
-      const form = this._form(LANE_SCHEMA, { ...lane }, (ev) => this._laneChanged(i, ev));
+      const form = this._form(LANE_SCHEMA, this._laneData(lane), (ev) => this._laneChanged(i, ev));
       this._laneForms.push(form);
       root.appendChild(el("div", { class: "lane-row" }, [
         el("div", { class: "lane-tools" }, [
@@ -1414,7 +1534,7 @@ var TodoKanbanCardEditor = class extends HTMLElement {
         end
       ]));
     });
-    root.appendChild(el("p", { class: "hint", text: "Per-list overrides for folding, the add box and completed items are available in YAML, and are left alone by this editor." }));
+    root.appendChild(el("p", { class: "hint", text: "Per-list overrides for folding, the add box and completed items are available in YAML, and are left alone by this editor. A list's order is set above." }));
     this._built = true;
     this._laneCount = lanes.length;
     this._tagCount = tagRows.length;

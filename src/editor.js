@@ -10,12 +10,20 @@ const EDITOR_LABELS = {
   hide_add: "Hide the add box",
   enable_tags: "Treat #words in an item as tags",
   min_lane_width: "Minimum list width",
+  sort: "Order",
   entity: "List",
   icon: "Icon",
   color: "Colour",
   add: "Add a list",
   tag: "Tag",
 };
+
+// The orders a board can be shown in. A lane can also say "whatever the card says".
+const SORT_OPTIONS = [
+  { value: "manual", label: "As arranged — the order of each list" },
+  { value: "due_date", label: "By due date — soonest first, undated last" },
+];
+const INHERIT = "inherit";
 
 const CARD_SCHEMA = [
   { name: "title", selector: { text: {} } },
@@ -29,6 +37,15 @@ const CARD_SCHEMA = [
           { value: "false", label: "Always open" },
           { value: "true", label: "Always folded" },
         ],
+      },
+    },
+  },
+  {
+    name: "sort",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: SORT_OPTIONS,
       },
     },
   },
@@ -57,6 +74,15 @@ const LANE_SCHEMA = [
     ],
   },
   { name: "color", selector: { ui_color: { include_none: true, default_color: "none" } } },
+  {
+    name: "sort",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: [{ value: INHERIT, label: "Same as the card" }, ...SORT_OPTIONS],
+      },
+    },
+  },
 ];
 
 const ADD_SCHEMA = [{ name: "add", selector: { entity: { domain: "todo" } } }];
@@ -158,6 +184,7 @@ export class TodoKanbanCardEditor extends HTMLElement {
     return {
       title: c.title ?? "",
       default_collapsed: String(c.default_collapsed ?? "auto"),
+      sort: c.sort ?? "manual",
       hide_completed: !!c.hide_completed,
       hide_add: !!c.hide_add,
       min_lane_width: c.min_lane_width ?? 270,
@@ -175,6 +202,8 @@ export class TodoKanbanCardEditor extends HTMLElement {
     if (fold === "auto" || fold === undefined) delete next.default_collapsed;
     else next.default_collapsed = fold === "true";
 
+    if (v.sort && v.sort !== "manual") next.sort = v.sort; else delete next.sort;
+
     if (v.hide_completed) next.hide_completed = true; else delete next.hide_completed;
     if (v.hide_add) next.hide_add = true; else delete next.hide_add;
 
@@ -182,6 +211,11 @@ export class TodoKanbanCardEditor extends HTMLElement {
     if (width && width !== 270) next.min_lane_width = width; else delete next.min_lane_width;
 
     this._emit(next);
+  }
+
+  // A lane with no `sort` of its own follows the card, which the dropdown says in words.
+  _laneData(lane) {
+    return { ...lane, sort: lane.sort ?? INHERIT };
   }
 
   _laneChanged(index, ev) {
@@ -192,6 +226,7 @@ export class TodoKanbanCardEditor extends HTMLElement {
     for (const key of ["title", "icon", "color"]) {
       if (v[key]) lane[key] = v[key]; else delete lane[key];
     }
+    if (v.sort && v.sort !== INHERIT) lane.sort = v.sort; else delete lane.sort;
     const lanes = [...this._config.lanes];
     lanes[index] = lane;
     this._emit({ ...this._config, lanes });
@@ -298,7 +333,7 @@ export class TodoKanbanCardEditor extends HTMLElement {
       this._cardForm.data = this._cardData();
       this._laneForms.forEach((form, i) => {
         form.hass = this._hass;
-        form.data = { ...lanes[i] };
+        form.data = this._laneData(lanes[i]);
       });
       this._addForm.hass = this._hass;
       this._tagForms.forEach((form, i) => {
@@ -332,7 +367,7 @@ export class TodoKanbanCardEditor extends HTMLElement {
     root.appendChild(el("h3", { class: "section-title", text: "Lists" }));
     this._laneForms = [];
     lanes.forEach((lane, i) => {
-      const form = this._form(LANE_SCHEMA, { ...lane }, (ev) => this._laneChanged(i, ev));
+      const form = this._form(LANE_SCHEMA, this._laneData(lane), (ev) => this._laneChanged(i, ev));
       this._laneForms.push(form);
       root.appendChild(el("div", { class: "lane-row" }, [
         el("div", { class: "lane-tools" }, [
@@ -392,7 +427,7 @@ export class TodoKanbanCardEditor extends HTMLElement {
 
     root.appendChild(el("p", { class: "hint", text:
       "Per-list overrides for folding, the add box and completed items are available " +
-      "in YAML, and are left alone by this editor." }));
+      "in YAML, and are left alone by this editor. A list's order is set above." }));
 
     this._built = true;
     this._laneCount = lanes.length;

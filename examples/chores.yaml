@@ -6,6 +6,10 @@
 #
 # Empty lanes fold themselves (the `auto` default), so a room with nothing outstanding
 # shrinks to one line and the rooms that need work stay in view.
+#
+# `sort: due_date` because a chore with a date is a chore with a deadline: the one due
+# soonest comes first, and the undated "whenever" ones sink to the bottom. Re-dating a
+# chore — from here, the companion app or an automation — moves it by itself.
 
 type: custom:todo-kanban-card
 # In a `sections` view this is what gives the board the full width of its
@@ -16,6 +20,7 @@ grid_options:
   columns: full
 title: Chores
 hide_completed: true
+sort: due_date
 min_lane_width: 200
 lanes:
   - entity: todo.chores_kitchen

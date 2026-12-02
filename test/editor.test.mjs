@@ -88,11 +88,11 @@ describe("the editor form", () => {
     assert.ok(cardForm() && addLaneForm());
   });
 
-  test("asks for a todo entity picker, an icon and a colour", () => {
+  test("asks for a todo entity picker, an icon, a colour and an order", () => {
     const { laneForms } = editor();
     const lane = laneForms()[0];
     const names = lane.schema.flatMap((f) => (f.schema ? f.schema : [f])).map((f) => f.name);
-    assert.deepEqual(names, ["entity", "title", "icon", "color"]);
+    assert.deepEqual(names, ["entity", "title", "icon", "color", "sort"]);
     assert.deepEqual(lane.schema[0].selector, { entity: { domain: "todo" } });
     assert.ok(lane.schema[2].selector.ui_color);
   });
@@ -100,8 +100,8 @@ describe("the editor form", () => {
   test("passes each lane's own values down", () => {
     const { laneForms } = editor();
     assert.deepEqual(laneForms()[0].data,
-      { entity: "todo.urgent", title: "Urgent", icon: "mdi:alert-octagon", color: "red" });
-    assert.deepEqual(laneForms()[1].data, { entity: "todo.normal" });
+      { entity: "todo.urgent", title: "Urgent", icon: "mdi:alert-octagon", color: "red", sort: "inherit" });
+    assert.deepEqual(laneForms()[1].data, { entity: "todo.normal", sort: "inherit" });
   });
 });
 
@@ -121,6 +121,14 @@ describe("editing", () => {
     assert.deepEqual(changes[0].lanes[0], { entity: "todo.urgent" });
   });
 
+  test("a lane can sort on its own, and following the card writes nothing", () => {
+    const { laneForms, changes } = editor();
+    laneForms()[1].emit({ entity: "todo.normal", sort: "due_date" });
+    assert.deepEqual(changes[0].lanes[1], { entity: "todo.normal", sort: "due_date" });
+    laneForms()[1].emit({ entity: "todo.normal", sort: "inherit" });
+    assert.deepEqual(changes[1].lanes[1], { entity: "todo.normal" });
+  });
+
   test("a lane change with no entity is ignored", () => {
     const { laneForms, cardForm, addLaneForm, changes } = editor();
     laneForms()[0].emit({ entity: "", title: "orphan" });
@@ -137,6 +145,14 @@ describe("editing", () => {
     assert.ok(!("default_collapsed" in c), "auto is the default and should not be written");
     assert.ok(!("hide_add" in c));
     assert.ok(!("min_lane_width" in c));
+  });
+
+  test("sorting by due date is written out, and manual (the default) is not", () => {
+    const { cardForm, changes } = editor();
+    cardForm().emit({ title: "", default_collapsed: "auto", sort: "due_date", min_lane_width: 270 });
+    assert.equal(changes[0].sort, "due_date");
+    cardForm().emit({ title: "", default_collapsed: "auto", sort: "manual", min_lane_width: 270 });
+    assert.ok(!("sort" in changes[1]));
   });
 
   test("folding converts the dropdown's string back to a boolean", () => {

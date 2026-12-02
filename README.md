@@ -31,6 +31,8 @@ a row — to another position, or to another lane:
 - Tick items off, add new ones, and fold away the completed ones per lane.
 - **Fold a lane** by clicking its header. A lane with nothing left in it starts folded,
   which keeps a five-lane board readable.
+- **Sort by due date**, on the whole board or one lane: soonest first, undated last. An
+  item whose date changes moves by itself; your own order is kept for the rest.
 - **Tags**, written straight into the item: `Milk #dairy` shows as *Milk* with a `dairy`
   chip. Every tag gets a colour, chosen for it or by it.
 - **Live**: one `todo/item/subscribe` per lane, so the board follows changes from the
@@ -75,7 +77,8 @@ Lists can be reordered and removed there too — no YAML needed.
 
 The pickers are Home Assistant's own, so the entity list is filtered to your `todo`
 entities, the icon field previews as you type, and the colours are the theme palette.
-Per-list overrides (`hide_add`, `hide_completed`, `default_collapsed`) are YAML-only,
+A list can also be given its own order there. The other per-list overrides (`hide_add`,
+`hide_completed`, `default_collapsed`) are YAML-only,
 and the editor leaves them alone if you have set them.
 
 The YAML underneath, for anyone who prefers it:
@@ -110,6 +113,7 @@ lanes:
 | `enable_tags` | boolean | `false` | Treat `#words` in an item as tags. Off by default. |
 | `tags` | map | – | Tag name to colour, e.g. `dairy: blue`. Palette names or CSS. |
 | `min_lane_width` | number | `270` | Pixels. Lanes wrap to a new row below this width. |
+| `sort` | `manual` \| `due_date` | `manual` | Order of the open items. See [Sorting](#sorting). |
 
 ### Tags
 
@@ -168,6 +172,33 @@ edited from the companion app or the core to-do card, anyone not using this card
 sees them, and uninstalling it leaves `Milk #dairy` rather than a field of stray
 metadata.
 
+### Sorting
+
+By default each lane shows its list in the list's own order — the one you arrange by
+dragging, and the one every other Home Assistant client shows. `sort: due_date` shows
+the soonest due first instead:
+
+```yaml
+type: custom:todo-kanban-card
+sort: due_date
+lanes:
+  - entity: todo.chores
+  - entity: todo.ideas
+    sort: manual        # a lane can override the card
+```
+
+- **Items with no due date go last.**
+- **Items due at the same time keep the list's order** between them. A date with no
+  time counts as the start of that day, so it comes before anything timed that day.
+- **It is only a view.** The list's own order in Home Assistant is never rewritten, so
+  switching back to `manual` gives you your arrangement back. It also means an item
+  whose due date changes — in the card, the companion app or an automation — moves to
+  its new place on its own; nothing has to call `todo/item/move`, which only the
+  WebSocket API offers.
+- **Dragging still works.** Onto another lane, the item lands at its sorted place there.
+  Within a lane, it can be moved among the items due at the same time as it, and that
+  order is saved; anywhere else in the lane, it goes back to where it was.
+
 ### Lane options
 
 | Option | Type | Default | |
@@ -176,7 +207,7 @@ metadata.
 | `title` | string | friendly name | |
 | `icon` | string | `mdi:format-list-checks` | |
 | `color` | colour | `var(--primary-color)` | Accents the header, count, checkbox and add button. A Home Assistant palette name (`red`, `purple`, `deep-orange`, …), which follows the theme, or any CSS colour such as `#9c27b0` or `var(--error-color)`. |
-| `hide_completed`, `hide_add`, `enable_tags`, `default_collapsed` | | inherited | Override the card-wide setting for one lane. |
+| `hide_completed`, `hide_add`, `enable_tags`, `default_collapsed`, `sort` | | inherited | Override the card-wide setting for one lane. |
 
 Anything set on a lane wins over the same option on the card.
 
@@ -189,7 +220,7 @@ worked examples are in [`examples/`](examples/):
 |---|---|
 | [`shopping.yaml`](examples/shopping.yaml) | Urgent / Normal / Long haul — the list this was written for. |
 | [`project-board.yaml`](examples/project-board.yaml) | Backlog / Doing / Done. Dragging right is the whole interaction. |
-| [`chores.yaml`](examples/chores.yaml) | One lane per room, completed items hidden, narrower lanes. |
+| [`chores.yaml`](examples/chores.yaml) | One lane per room, completed items hidden, narrower lanes, soonest due first. |
 | [`meal-plan.yaml`](examples/meal-plan.yaml) | A lane per day, so a meal can be dragged to another evening. |
 
 A project board — lanes pinned open, and nothing typed straight into Done:
@@ -343,8 +374,9 @@ looking fine.
 
 ## Not there yet
 
-- The visual editor covers the lists, their names, icons and colours, the tag colours
-  and the card-wide options — but not the per-list overrides. Those stay in YAML.
+- The visual editor covers the lists, their names, icons and colours, the tag colours,
+  the card-wide options and each list's order — but not the other per-list overrides.
+  Those stay in YAML.
 - No per-item due **time**, only dates.
 - No filtering or grouping by tag. Tags are shown and edited, not yet used to narrow the
   board down.
