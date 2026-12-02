@@ -16,8 +16,22 @@ due first and undated items last.
   sorted place, which the placeholder shows while you drag. Within its own lane it can
   be moved among the items due at the same time as it, and that order is saved; dropped
   anywhere else, it goes back to where it was.
-- The visual editor has an *Order* setting for the card, and one for each list, which
-  says *Same as the card* until a list is given an order of its own.
+- The visual editor has an *Order* setting for the card (as arranged, by due date, or by
+  priority), and one for each list, which says *Same as the card* until a list is given
+  an order of its own.
+
+**Priorities.** `priorities: [urgent, high, normal, low]` names the tags that mean a
+priority, most urgent first.
+
+- **An item with a priority stands out:** a bar in the tag's colour down its left edge,
+  and its priority chip first in the row and filled in rather than outlined. It needs
+  tags switched on, since a priority is a tag — `Call the plumber #urgent` — and so it
+  survives the companion app and the core to-do card like any other tag.
+- **`sort: priority`** puts the most urgent first, then sorts each priority by due date,
+  then keeps the list's order. An item with several priority tags takes the most urgent.
+- **Untagged items go where `normal` sits in the list**, or after every priority if it
+  is not there.
+- The list itself is YAML-only for now.
 
 ## 1.3.0
 

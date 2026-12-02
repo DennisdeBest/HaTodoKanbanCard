@@ -1031,3 +1031,53 @@ describe("sorting by due date", () => {
     assert.ok(!calls.some((c) => c[1] && c[1].type === "todo/item/move"), "appending needs no move");
   });
 });
+
+describe("priorities", () => {
+  const seed = () => ({
+    "todo.urgent": [
+      { uid: "plain", summary: "Plain", status: "needs_action", due: "2026-09-01" },
+      { uid: "low", summary: "Low one #low", status: "needs_action", due: "2026-08-01" },
+      { uid: "hi", summary: "Fix roof #maison #high", status: "needs_action", due: "2026-09-20" },
+      { uid: "urg", summary: "#urgent Call plumber", status: "needs_action" },
+    ],
+    "todo.normal": [],
+    "todo.later": [],
+  });
+  const cfg = { enable_tags: true, priorities: ["urgent", "high", "normal", "low"] };
+  const shown = ($$) =>
+    $$(`[data-lane="todo.urgent"] .items > [data-uid]`).map((n) => n.getAttribute("data-uid"));
+
+  test("sort: priority puts the most urgent first, then by due date", async () => {
+    const { $$ } = fixture({ ...cfg, sort: "priority" }, seed());
+    await tick();
+    assert.deepEqual(shown($$), ["urg", "hi", "plain", "low"]);
+  });
+
+  test("a priority item is marked, and its priority chip comes first and filled", async () => {
+    const { $ } = fixture(cfg, seed());
+    await tick();
+    const row = $('[data-uid="hi"]');
+    assert.ok(row.classList.contains("prio"));
+    assert.equal(row.getAttribute("data-priority"), "high");
+    assert.ok(row.style.getPropertyValue("--prio-color"));
+    const chips = [...row.querySelectorAll(".tag")];
+    assert.deepEqual(chips.map((c) => c.textContent), ["high", "maison"]);
+    assert.ok(chips[0].classList.contains("prio-tag"));
+    assert.ok(!chips[1].classList.contains("prio-tag"));
+    assert.ok(!$('[data-uid="plain"]').classList.contains("prio"));
+  });
+
+  test("a lane that does not read tags shows no priorities and sorts by date alone", async () => {
+    const { $, $$ } = fixture({ priorities: cfg.priorities, sort: "priority" }, seed());
+    await tick();
+    assert.ok(!$('[data-uid="hi"]').classList.contains("prio"));
+    assert.deepEqual(shown($$), ["low", "plain", "hi", "urg"]);
+  });
+
+  test("rejects priorities that are not a list of names", () => {
+    for (const priorities of ["urgent", [""], [1], { urgent: 1 }]) {
+      assert.throws(() => document.createElement("todo-kanban-card")
+        .setConfig({ lanes: [{ entity: "todo.x" }], priorities }));
+    }
+  });
+});

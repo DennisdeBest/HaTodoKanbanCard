@@ -1,7 +1,7 @@
 import { el, icon, dueLabel } from "./dom.js";
 import { splitTags, formatTag, toggleTag, tagTokenAt } from "./tags.js";
 import { computeCssColor, tagColor } from "./colors.js";
-import { SORT_MODES, sortItems, anchorFor, landingBefore } from "./sort.js";
+import { SORT_MODES, sortItems, anchorFor, landingBefore, priorityOf, priorityRank } from "./sort.js";
 import STYLE from "./styles.css";
 
 const STORE = "todo-kanban.collapsed.";
@@ -24,7 +24,10 @@ const DEFAULTS = {
   min_lane_width: 270,
   // "manual" shows each list in its own order. "due_date" shows the soonest due first
   // and undated items last, keeping list order between items due at the same time.
+  // "priority" sorts by priority tag first, then the same way as "due_date".
   sort: "manual",
+  // Tags that mean a priority, most urgent first. `normal` marks where untagged items go.
+  priorities: [],
   // tag name -> colour. Any tag not listed here still shows, in a neutral chip.
   tags: {},
 };
@@ -81,6 +84,11 @@ export class TodoKanbanCard extends HTMLElement {
       if (value !== undefined && !SORT_MODES.includes(value)) {
         throw new Error(`todo-kanban-card: \`sort\` on ${where} must be one of ${SORT_MODES.join(", ")}`);
       }
+    }
+    if (config.priorities !== undefined
+        && (!Array.isArray(config.priorities)
+            || config.priorities.some((p) => typeof p !== "string" || !p.trim()))) {
+      throw new Error("todo-kanban-card: `priorities` must be a list of tag names, most urgent first");
     }
     const collapse = config.default_collapsed;
     if (collapse !== undefined && !["auto", true, false].includes(collapse)) {
@@ -512,20 +520,39 @@ export class TodoKanbanCard extends HTMLElement {
     }
     const prev = prevRow ? byUid.get(prevRow.getAttribute("data-uid")) : null;
     const next = nextRow ? byUid.get(nextRow.getAttribute("data-uid")) : null;
-    const anchor = anchorFor(all, drag.item, prev, next, mode);
+    const lane = this._config.lanes.find((l) => l.entity === entity) || {};
+    const rank = this._ranker(lane);
+    const anchor = anchorFor(all, drag.item, prev, next, mode, rank);
     if (anchor.place) return { entity, beforeUid: anchor.previousUid, append: false };
 
     if (entity === drag.from) {
       if (drag.row.parentNode === list) list.insertBefore(drag.placeholder, drag.row);
       return { entity, stay: true };
     }
-    const shown = sortItems(all.filter((i) => i.status !== "completed"), mode);
-    const before = landingBefore(shown, drag.item, mode);
+    const shown = sortItems(all.filter((i) => i.status !== "completed"), mode, rank);
+    const before = landingBefore(shown, drag.item, mode, rank);
     const beforeRow = before
       && [...list.children].find((n) => n.getAttribute("data-uid") === before.uid);
     if (beforeRow) list.insertBefore(drag.placeholder, beforeRow);
     else list.appendChild(drag.placeholder);
     return { entity, beforeUid: null, append: true };
+  }
+
+  /*
+   * A lane's priority ranking, for the sort. Priorities are tags, so a lane that does not
+   * read tags has none: every item ranks the same and `priority` sorts by due date alone.
+   */
+  _ranker(lane) {
+    if (!this._opt(lane, "enable_tags")) return null;
+    const priorities = this._config.priorities || [];
+    if (!priorities.length) return null;
+    return (item) => priorityRank(splitTags(item.summary).tags, priorities);
+  }
+
+  // The priority tag an item shows, or null — on a lane that reads tags.
+  _priorityOf(lane, tags) {
+    if (!this._opt(lane, "enable_tags")) return null;
+    return priorityOf(tags, this._config.priorities || []);
   }
 
   _clearDropTargets(except) {
@@ -680,7 +707,9 @@ export class TodoKanbanCard extends HTMLElement {
     const { head, missing, items, done } = laneEl._parts;
 
     const all = this._items[entity] || [];
-    const open = sortItems(all.filter((i) => i.status !== "completed"), this._opt(lane, "sort"));
+    const open = sortItems(
+      all.filter((i) => i.status !== "completed"), this._opt(lane, "sort"), this._ranker(lane)
+    );
     laneEl.classList.toggle("sorted", this._opt(lane, "sort") !== "manual");
     const doneItems = this._opt(lane, "hide_completed")
       ? []
@@ -769,6 +798,29 @@ export class TodoKanbanCard extends HTMLElement {
     const palette = this._config.tags || {};
     const known = this._knownTags();
 
+    /*
+     * A priority is a tag, drawn as one — but first in the row and filled rather than
+     * outlined, and the item gets a bar of the same colour down its left edge, so an
+     * urgent item stands out from across the room without reading anything.
+     */
+    const tagChips = (tags) => {
+      const prio = this._priorityOf(lane, tags);
+      row.classList.toggle("prio", !!prio);
+      if (prio) {
+        row.setAttribute("data-priority", prio);
+        row.style.setProperty("--prio-color", tagColor(prio, palette, known));
+      } else {
+        row.removeAttribute("data-priority");
+        row.style.removeProperty("--prio-color");
+      }
+      const ordered = prio ? [prio, ...tags.filter((t) => t !== prio)] : tags;
+      return ordered.map((tag) => {
+        const chip = el("span", { class: tag === prio ? "tag prio-tag" : "tag", text: tag });
+        chip.style.setProperty("--tag-color", tagColor(tag, palette, known));
+        return chip;
+      });
+    };
+
     // Rebuilt in place while the editor is open, so toggling a tag or typing a name is
     // reflected on the item straight away rather than only once it is saved.
     const paint = (summary) => {
@@ -777,11 +829,7 @@ export class TodoKanbanCard extends HTMLElement {
         : { text: summary, tags: [] };
       label.replaceChildren(
         el("span", { class: "summary", text: shown.text }),
-        ...shown.tags.map((tag) => {
-          const chip = el("span", { class: "tag", text: tag });
-          chip.style.setProperty("--tag-color", tagColor(tag, palette, known));
-          return chip;
-        }),
+        ...tagChips(shown.tags),
         ...(due ? [el("span", { class: `due ${due.state}`, text: due.text })] : []),
         ...(item.description ? [icon("mdi:text", "note")] : [])
       );
@@ -797,11 +845,7 @@ export class TodoKanbanCard extends HTMLElement {
       el("span", { class: "summary", text: parsed.text }),
       // A tag with no colour configured still shows, in a neutral chip — tagging
       // something should not require a trip to the editor first.
-      ...parsed.tags.map((tag) => {
-        const chip = el("span", { class: "tag", text: tag });
-        chip.style.setProperty("--tag-color", tagColor(tag, palette, known));
-        return chip;
-      }),
+      ...tagChips(parsed.tags),
       due ? el("span", { class: `due ${due.state}`, text: due.text }) : null,
       item.description ? icon("mdi:text", "note") : null,
     ]);

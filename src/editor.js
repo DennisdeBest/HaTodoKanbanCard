@@ -22,6 +22,7 @@ const EDITOR_LABELS = {
 const SORT_OPTIONS = [
   { value: "manual", label: "As arranged — the order of each list" },
   { value: "due_date", label: "By due date — soonest first, undated last" },
+  { value: "priority", label: "By priority, then due date" },
 ];
 const INHERIT = "inherit";
 

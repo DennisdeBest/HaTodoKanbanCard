@@ -113,7 +113,8 @@ lanes:
 | `enable_tags` | boolean | `false` | Treat `#words` in an item as tags. Off by default. |
 | `tags` | map | – | Tag name to colour, e.g. `dairy: blue`. Palette names or CSS. |
 | `min_lane_width` | number | `270` | Pixels. Lanes wrap to a new row below this width. |
-| `sort` | `manual` \| `due_date` | `manual` | Order of the open items. See [Sorting](#sorting). |
+| `sort` | `manual` \| `due_date` \| `priority` | `manual` | Order of the open items. See [Sorting](#sorting). |
+| `priorities` | list | – | Tags that mean a priority, most urgent first. See [Priorities](#priorities). |
 
 ### Tags
 
@@ -198,6 +199,38 @@ lanes:
 - **Dragging still works.** Onto another lane, the item lands at its sorted place there.
   Within a lane, it can be moved among the items due at the same time as it, and that
   order is saved; anywhere else in the lane, it goes back to where it was.
+
+### Priorities
+
+A priority is a tag. List the ones that mean something, most urgent first:
+
+```yaml
+type: custom:todo-kanban-card
+enable_tags: true
+priorities: [urgent, high, normal, low]
+sort: priority
+tags:
+  urgent: red
+  high: orange
+  low: grey
+lanes: [...]
+```
+
+Then `Call the plumber #urgent` is urgent. Such an item gets a bar in the tag's colour
+down its left edge, and its priority chip comes first and filled in, so it stands out
+without reading anything. Priorities need tags switched on for the lane, since they are
+tags; on a lane without them nothing is marked.
+
+`sort: priority` puts the most urgent first, then sorts each priority by due date the
+same way as `due_date`, then keeps the list's order. An item with several priority tags
+takes the most urgent one.
+
+**Where untagged items go** is up to you: wherever `normal` sits in the list. With
+`[urgent, high, normal, low]` they come between `high` and `low`; leave `normal` out and
+they come after every priority. `normal` is a tag like any other, so you may also write
+it on an item.
+
+The list is set in YAML only for now; the visual editor offers `priority` as an order.
 
 ### Lane options
 

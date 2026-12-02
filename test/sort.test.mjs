@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { dueKey, sortItems, anchorFor, landingBefore } from "../src/sort.js";
+import { dueKey, sortItems, anchorFor, landingBefore, priorityOf, priorityRank } from "../src/sort.js";
 
 const item = (uid, due) => ({ uid, summary: uid, status: "needs_action", due });
 const uids = (items) => items.map((i) => i.uid);
@@ -88,5 +88,57 @@ describe("placing a drop on a sorted lane", () => {
     assert.equal(landingBefore(shown, item("m", "2026-09-01"), "due_date").uid, "b");
     assert.equal(landingBefore(shown, item("m", "2026-08-01"), "due_date").uid, "a1");
     assert.equal(landingBefore(shown, item("m", null), "due_date"), null);
+  });
+});
+
+describe("priorities", () => {
+  const P = ["urgent", "high", "normal", "low"];
+
+  test("an item takes the most urgent of its priority tags", () => {
+    assert.equal(priorityOf(["low", "x", "high"], P), "high");
+    assert.equal(priorityOf(["x"], P), null);
+  });
+
+  test("untagged items rank where `normal` sits", () => {
+    assert.equal(priorityRank([], P), 2);
+    assert.ok(priorityRank(["high"], P) < priorityRank([], P));
+    assert.ok(priorityRank([], P) < priorityRank(["low"], P));
+  });
+
+  test("without `normal`, untagged items rank after every priority", () => {
+    assert.equal(priorityRank([], ["urgent", "high", "low"]), 3);
+    assert.ok(priorityRank(["low"], ["urgent", "high", "low"]) < priorityRank([], ["urgent", "high", "low"]));
+  });
+
+  test("sorting by priority, then due date, then list order", () => {
+    const tagged = (uid, tags, due) => ({ ...item(uid, due), tags });
+    const list = [
+      tagged("plain-late", [], "2026-09-10"),
+      tagged("low", ["low"], "2026-08-01"),
+      tagged("high-undated", ["high"], null),
+      tagged("plain-soon", [], "2026-09-01"),
+      tagged("high-soon", ["high"], "2026-09-01"),
+      tagged("urgent", ["urgent"], null),
+      tagged("plain-soon2", [], "2026-09-01"),
+    ];
+    const rank = (i) => priorityRank(i.tags, P);
+    assert.deepEqual(uids(sortItems(list, "priority", rank)),
+      ["urgent", "high-soon", "high-undated", "plain-soon", "plain-soon2", "plain-late", "low"]);
+  });
+
+  test("with no ranking, priority sorts by due date alone", () => {
+    const list = [item("b", "2026-09-02"), item("a", "2026-09-01")];
+    assert.deepEqual(uids(sortItems(list, "priority", null)), ["a", "b"]);
+  });
+
+  test("a drop is placed only among items of the same priority and due time", () => {
+    const rank = (i) => priorityRank(i.tags || [], P);
+    const hi = { ...item("hi", "2026-09-01"), tags: ["high"] };
+    const plain = item("plain", "2026-09-01");
+    const moving = { ...item("m", "2026-09-01"), tags: ["high"] };
+    assert.deepEqual(anchorFor([hi, plain], moving, hi, plain, "priority", rank),
+      { place: true, previousUid: "hi" });
+    assert.deepEqual(anchorFor([hi, plain], { ...moving, tags: [] }, null, hi, "priority", rank),
+      { place: false });
   });
 });

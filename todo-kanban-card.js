@@ -170,7 +170,24 @@ function tagColor(tag, configured, allTags) {
 }
 
 // src/sort.js
-var SORT_MODES = ["manual", "due_date"];
+var SORT_MODES = ["manual", "due_date", "priority"];
+var NORMAL = "normal";
+function priorityOf(tags, priorities) {
+  const list = priorities || [];
+  let best = -1;
+  for (const tag of tags || []) {
+    const at = list.indexOf(tag);
+    if (at !== -1 && (best === -1 || at < best)) best = at;
+  }
+  return best === -1 ? null : list[best];
+}
+function priorityRank(tags, priorities) {
+  const list = priorities || [];
+  const tag = priorityOf(tags, list);
+  if (tag !== null) return list.indexOf(tag);
+  const normal = list.indexOf(NORMAL);
+  return normal === -1 ? list.length : normal;
+}
 function dueKey(item) {
   const due = item && item.due;
   if (!due) return Infinity;
@@ -178,8 +195,13 @@ function dueKey(item) {
   const time = /^\d{4}-\d{2}-\d{2}$/.test(text) ? (/* @__PURE__ */ new Date(`${text}T00:00:00`)).getTime() : new Date(text).getTime();
   return Number.isNaN(time) ? Infinity : time;
 }
-function compareItems(a, b, mode) {
-  if (mode === "due_date") {
+function compareItems(a, b, mode, rank) {
+  if (mode === "priority") {
+    const x = rank ? rank(a) : 0;
+    const y = rank ? rank(b) : 0;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  if (mode === "due_date" || mode === "priority") {
     const x = dueKey(a);
     const y = dueKey(b);
     if (x === y) return 0;
@@ -187,28 +209,28 @@ function compareItems(a, b, mode) {
   }
   return 0;
 }
-function sortItems(items, mode) {
+function sortItems(items, mode, rank) {
   const list = [...items || []];
   if (!mode || mode === "manual") return list;
-  return list.sort((a, b) => compareItems(a, b, mode));
+  return list.sort((a, b) => compareItems(a, b, mode, rank));
 }
-function anchorFor(list, item, prev, next, mode) {
-  if (prev && compareItems(prev, item, mode) === 0) {
+function anchorFor(list, item, prev, next, mode, rank) {
+  if (prev && compareItems(prev, item, mode, rank) === 0) {
     return { place: true, previousUid: prev.uid };
   }
-  if (next && compareItems(next, item, mode) === 0) {
+  if (next && compareItems(next, item, mode, rank) === 0) {
     const rest = list.filter((i) => i.uid !== item.uid);
     const at = rest.findIndex((i) => i.uid === next.uid);
     return { place: true, previousUid: at > 0 ? rest[at - 1].uid : null };
   }
   return { place: false };
 }
-function landingBefore(shown, item, mode) {
-  return shown.find((other) => compareItems(item, other, mode) < 0) || null;
+function landingBefore(shown, item, mode, rank) {
+  return shown.find((other) => compareItems(item, other, mode, rank) < 0) || null;
 }
 
 // src/styles.css
-var styles_default = "/* Styles for the board. Bundled into the card at build time. */\n:host { display: block; }\n[hidden] { display: none !important; }\nha-card { padding: 8px 8px 12px; }\n.card-title {\n  font-size: var(--ha-font-size-l, 20px); font-weight: 500;\n  margin: 8px 8px 4px; color: var(--primary-text-color);\n}\n.error {\n  display: flex; align-items: center; gap: 8px; margin: 4px 8px 8px; padding: 8px 12px;\n  border-radius: 10px; background: rgba(var(--rgb-error-color, 219,68,55), 0.12);\n  color: var(--error-color); font-size: 13px;\n}\n.board {\n  display: grid; gap: 8px;\n  grid-template-columns: repeat(auto-fit, minmax(var(--lane-min, 270px), 1fr));\n}\n.lane {\n  --lane-accent: var(--primary-color);\n  display: flex; flex-direction: column; min-width: 0;\n  border-radius: 12px; padding: 4px 6px 6px;\n  background: var(--secondary-background-color, rgba(127,127,127,0.08));\n  border: 1px solid transparent;\n}\n.lane.drop-target { border-color: var(--lane-accent); }\n.lane.collapsed .items,\n.lane.collapsed .add,\n.lane.collapsed .done-wrap,\n.lane.gone .items,\n.lane.gone .add,\n.lane.gone .done-wrap { display: none; }\n.lane-head {\n  display: flex; align-items: center; gap: 8px; padding: 8px 6px; cursor: pointer;\n  user-select: none;\n}\n.lane-icon { color: var(--lane-accent); --mdc-icon-size: 20px; }\n.lane-title {\n  flex: 1; min-width: 0; font-weight: 500; color: var(--primary-text-color);\n  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\n}\n.count {\n  min-width: 22px; padding: 1px 7px; border-radius: 11px; text-align: center;\n  font-size: 12px; font-weight: 600; color: var(--text-primary-color, #fff);\n  background: var(--lane-accent);\n}\n.count.done { background: none; color: var(--success-color, #4caf50); --mdc-icon-size: 20px; }\n.chev { color: var(--secondary-text-color); --mdc-icon-size: 20px; }\n.items { display: flex; flex-direction: column; gap: 2px; }\n.empty, .missing { padding: 10px 8px; color: var(--secondary-text-color); font-size: 13px; }\n.item {\n  display: flex; align-items: center; gap: 6px; padding: 4px 2px 4px 4px;\n  border-radius: 8px; background: var(--card-background-color);\n}\n.item.dragging { opacity: 0.35; }\n.item.completed .summary { text-decoration: line-through; color: var(--secondary-text-color); }\n.item-wrap { display: flex; flex-direction: column; gap: 2px; }\n.check { flex: none; width: 18px; height: 18px; accent-color: var(--lane-accent); }\n.label {\n  flex: 1; min-width: 0; cursor: pointer; padding: 4px 2px;\n  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;\n}\n.summary { color: var(--primary-text-color); font-size: 14px; word-break: break-word; }\n.due {\n  font-size: 11px; padding: 1px 6px; border-radius: 8px; color: var(--secondary-text-color);\n  background: rgba(127,127,127,0.16);\n}\n.tag {\n  font-size: 11px; padding: 0 7px; border-radius: 9px; white-space: nowrap;\n  color: var(--tag-color, var(--secondary-text-color));\n  border: 1px solid currentColor; opacity: .95;\n}\n.due.soon { color: var(--warning-color, #ff9800); }\n.due.overdue { color: var(--error-color); }\n.note { --mdc-icon-size: 14px; color: var(--secondary-text-color); }\n.grip {\n  flex: none; display: grid; place-items: center; width: 30px; height: 30px;\n  color: var(--secondary-text-color); cursor: grab; touch-action: none;\n}\n.grip:active { cursor: grabbing; }\n.ghost {\n  position: fixed; z-index: 10; pointer-events: none; opacity: 0.95;\n  box-shadow: var(--ha-card-box-shadow, 0 4px 14px rgba(0,0,0,0.35));\n}\n.placeholder {\n  height: 30px; border-radius: 8px; border: 2px dashed var(--lane-accent); opacity: 0.7;\n}\n.add { padding: 6px 2px 2px; }\n.add-row { display: flex; align-items: center; gap: 4px; }\n.tag-btn {\n  flex: none; display: grid; place-items: center; width: 30px; height: 30px;\n  border: none; border-radius: 8px; cursor: pointer;\n  background: transparent; color: var(--secondary-text-color);\n}\n.tag-btn:hover { background: rgba(127,127,127,.16); color: var(--primary-text-color); }\n.tag-btn ha-icon { --mdc-icon-size: 18px; }\n.tag-suggest { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 2px 0; }\n.tag-chip { padding: 2px 9px; font-size: 12px; }\n/* Off: the tag's own colour, muted right down. On: the colour itself, filled. A tag\n   whose colour is grey is admittedly harder to read either way — worth it for every\n   other tag showing what it will actually look like. */\n.tag-chip {\n  color: var(--tag-color, var(--secondary-text-color));\n  border-color: currentColor; opacity: .45;\n}\n.tag-chip.on {\n  opacity: 1;\n  background: var(--tag-color, var(--lane-accent));\n  border-color: transparent;\n  color: var(--text-primary-color, #fff);\n}\n.no-tags { font-size: 12px; color: var(--secondary-text-color); padding: 2px; }\n.field {\n  flex: 1; min-width: 0; box-sizing: border-box; padding: 7px 10px; border-radius: 8px;\n  border: 1px solid var(--divider-color); background: var(--card-background-color);\n  color: var(--primary-text-color); font: inherit; font-size: 14px;\n}\n.field:focus { outline: none; border-color: var(--lane-accent); }\n.field.short { flex: 0 0 auto; width: 9.5em; }\n.icon-btn {\n  flex: none; display: grid; place-items: center; width: 34px; height: 34px;\n  border: none; border-radius: 8px; cursor: pointer;\n  background: var(--lane-accent); color: var(--text-primary-color, #fff);\n}\n.editor {\n  display: flex; flex-direction: column; gap: 6px;\n  padding: 8px; margin: 0 0 2px; border-radius: 8px;\n  background: var(--card-background-color);\n  border: 1px solid var(--divider-color);\n}\n.editor .row { display: flex; gap: 6px; align-items: flex-start; }\n.moveto { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }\n.moveto-label { font-size: 12px; color: var(--secondary-text-color); }\n.actions { display: flex; align-items: center; gap: 6px; }\n.spacer { flex: 1; }\n.chip {\n  display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px;\n  border-radius: 14px; border: 1px solid var(--divider-color); cursor: pointer;\n  background: transparent; color: var(--primary-text-color); font: inherit; font-size: 13px;\n}\n.chip ha-icon { --mdc-icon-size: 16px; }\n.chip.primary { background: var(--lane-accent); border-color: transparent; color: var(--text-primary-color, #fff); }\n.chip.danger { color: var(--error-color); }\n.link {\n  display: inline-flex; align-items: center; gap: 2px; padding: 4px 2px;\n  background: none; border: none; cursor: pointer; font: inherit; font-size: 13px;\n  color: var(--secondary-text-color);\n}\n.link ha-icon { --mdc-icon-size: 18px; }\n.link.danger { color: var(--error-color); margin-left: auto; }\n.done-head { display: flex; align-items: center; padding: 2px 4px; }\n.done-items { opacity: 0.75; }\n`;\n\n/*\n * The visual editor — what you get when you add the card from the picker rather than\n * writing YAML. Pick the lists, name them, give them an icon and a colour.\n *\n * Built on Home Assistant's own `<ha-form>`, so the entity picker, icon picker and\n * colour picker are the real ones: themed, translated, and behaving the way they do\n * everywhere else. Nothing here is imported — those elements are already defined in a\n * dashboard, which is the only place this element is ever created.\n *\n * Two rules it follows, both learned the hard way in the card itself:\n *\n * * **The forms are built once and only their `.data` is updated.** Rebuilding them on\n *   every keystroke would take focus out of the field being typed into.\n * * **It never emits an invalid config.** A lane with no entity would throw in\n *   `setConfig` and break the live preview, so a lane is only appended once a list has\n *   actually been chosen, and the last one cannot be removed.\n *\n * Anything the editor does not cover — per-lane `hide_add`, `hide_completed` and\n * `default_collapsed\n";
+var styles_default = "/* Styles for the board. Bundled into the card at build time. */\n:host { display: block; }\n[hidden] { display: none !important; }\nha-card { padding: 8px 8px 12px; }\n.card-title {\n  font-size: var(--ha-font-size-l, 20px); font-weight: 500;\n  margin: 8px 8px 4px; color: var(--primary-text-color);\n}\n.error {\n  display: flex; align-items: center; gap: 8px; margin: 4px 8px 8px; padding: 8px 12px;\n  border-radius: 10px; background: rgba(var(--rgb-error-color, 219,68,55), 0.12);\n  color: var(--error-color); font-size: 13px;\n}\n.board {\n  display: grid; gap: 8px;\n  grid-template-columns: repeat(auto-fit, minmax(var(--lane-min, 270px), 1fr));\n}\n.lane {\n  --lane-accent: var(--primary-color);\n  display: flex; flex-direction: column; min-width: 0;\n  border-radius: 12px; padding: 4px 6px 6px;\n  background: var(--secondary-background-color, rgba(127,127,127,0.08));\n  border: 1px solid transparent;\n}\n.lane.drop-target { border-color: var(--lane-accent); }\n.lane.collapsed .items,\n.lane.collapsed .add,\n.lane.collapsed .done-wrap,\n.lane.gone .items,\n.lane.gone .add,\n.lane.gone .done-wrap { display: none; }\n.lane-head {\n  display: flex; align-items: center; gap: 8px; padding: 8px 6px; cursor: pointer;\n  user-select: none;\n}\n.lane-icon { color: var(--lane-accent); --mdc-icon-size: 20px; }\n.lane-title {\n  flex: 1; min-width: 0; font-weight: 500; color: var(--primary-text-color);\n  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\n}\n.count {\n  min-width: 22px; padding: 1px 7px; border-radius: 11px; text-align: center;\n  font-size: 12px; font-weight: 600; color: var(--text-primary-color, #fff);\n  background: var(--lane-accent);\n}\n.count.done { background: none; color: var(--success-color, #4caf50); --mdc-icon-size: 20px; }\n.chev { color: var(--secondary-text-color); --mdc-icon-size: 20px; }\n.items { display: flex; flex-direction: column; gap: 2px; }\n.empty, .missing { padding: 10px 8px; color: var(--secondary-text-color); font-size: 13px; }\n.item {\n  display: flex; align-items: center; gap: 6px; padding: 4px 2px 4px 4px;\n  border-radius: 8px; background: var(--card-background-color);\n}\n.item.dragging { opacity: 0.35; }\n.item.completed .summary { text-decoration: line-through; color: var(--secondary-text-color); }\n.item-wrap { display: flex; flex-direction: column; gap: 2px; }\n.check { flex: none; width: 18px; height: 18px; accent-color: var(--lane-accent); }\n.label {\n  flex: 1; min-width: 0; cursor: pointer; padding: 4px 2px;\n  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;\n}\n.summary { color: var(--primary-text-color); font-size: 14px; word-break: break-word; }\n.due {\n  font-size: 11px; padding: 1px 6px; border-radius: 8px; color: var(--secondary-text-color);\n  background: rgba(127,127,127,0.16);\n}\n.tag {\n  font-size: 11px; padding: 0 7px; border-radius: 9px; white-space: nowrap;\n  color: var(--tag-color, var(--secondary-text-color));\n  border: 1px solid currentColor; opacity: .95;\n}\n/* A priority: the tag filled with its colour, and a bar of it down the item's edge. */\n.tag.prio-tag {\n  background: var(--tag-color); border-color: transparent;\n  color: var(--text-primary-color, #fff); font-weight: 600;\n}\n.item.prio { box-shadow: inset 3px 0 0 var(--prio-color); }\n.due.soon { color: var(--warning-color, #ff9800); }\n.due.overdue { color: var(--error-color); }\n.note { --mdc-icon-size: 14px; color: var(--secondary-text-color); }\n.grip {\n  flex: none; display: grid; place-items: center; width: 30px; height: 30px;\n  color: var(--secondary-text-color); cursor: grab; touch-action: none;\n}\n.grip:active { cursor: grabbing; }\n.ghost {\n  position: fixed; z-index: 10; pointer-events: none; opacity: 0.95;\n  box-shadow: var(--ha-card-box-shadow, 0 4px 14px rgba(0,0,0,0.35));\n}\n.placeholder {\n  height: 30px; border-radius: 8px; border: 2px dashed var(--lane-accent); opacity: 0.7;\n}\n.add { padding: 6px 2px 2px; }\n.add-row { display: flex; align-items: center; gap: 4px; }\n.tag-btn {\n  flex: none; display: grid; place-items: center; width: 30px; height: 30px;\n  border: none; border-radius: 8px; cursor: pointer;\n  background: transparent; color: var(--secondary-text-color);\n}\n.tag-btn:hover { background: rgba(127,127,127,.16); color: var(--primary-text-color); }\n.tag-btn ha-icon { --mdc-icon-size: 18px; }\n.tag-suggest { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 2px 0; }\n.tag-chip { padding: 2px 9px; font-size: 12px; }\n/* Off: the tag's own colour, muted right down. On: the colour itself, filled. A tag\n   whose colour is grey is admittedly harder to read either way — worth it for every\n   other tag showing what it will actually look like. */\n.tag-chip {\n  color: var(--tag-color, var(--secondary-text-color));\n  border-color: currentColor; opacity: .45;\n}\n.tag-chip.on {\n  opacity: 1;\n  background: var(--tag-color, var(--lane-accent));\n  border-color: transparent;\n  color: var(--text-primary-color, #fff);\n}\n.no-tags { font-size: 12px; color: var(--secondary-text-color); padding: 2px; }\n.field {\n  flex: 1; min-width: 0; box-sizing: border-box; padding: 7px 10px; border-radius: 8px;\n  border: 1px solid var(--divider-color); background: var(--card-background-color);\n  color: var(--primary-text-color); font: inherit; font-size: 14px;\n}\n.field:focus { outline: none; border-color: var(--lane-accent); }\n.field.short { flex: 0 0 auto; width: 9.5em; }\n.icon-btn {\n  flex: none; display: grid; place-items: center; width: 34px; height: 34px;\n  border: none; border-radius: 8px; cursor: pointer;\n  background: var(--lane-accent); color: var(--text-primary-color, #fff);\n}\n.editor {\n  display: flex; flex-direction: column; gap: 6px;\n  padding: 8px; margin: 0 0 2px; border-radius: 8px;\n  background: var(--card-background-color);\n  border: 1px solid var(--divider-color);\n}\n.editor .row { display: flex; gap: 6px; align-items: flex-start; }\n.moveto { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }\n.moveto-label { font-size: 12px; color: var(--secondary-text-color); }\n.actions { display: flex; align-items: center; gap: 6px; }\n.spacer { flex: 1; }\n.chip {\n  display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px;\n  border-radius: 14px; border: 1px solid var(--divider-color); cursor: pointer;\n  background: transparent; color: var(--primary-text-color); font: inherit; font-size: 13px;\n}\n.chip ha-icon { --mdc-icon-size: 16px; }\n.chip.primary { background: var(--lane-accent); border-color: transparent; color: var(--text-primary-color, #fff); }\n.chip.danger { color: var(--error-color); }\n.link {\n  display: inline-flex; align-items: center; gap: 2px; padding: 4px 2px;\n  background: none; border: none; cursor: pointer; font: inherit; font-size: 13px;\n  color: var(--secondary-text-color);\n}\n.link ha-icon { --mdc-icon-size: 18px; }\n.link.danger { color: var(--error-color); margin-left: auto; }\n.done-head { display: flex; align-items: center; padding: 2px 4px; }\n.done-items { opacity: 0.75; }\n`;\n\n/*\n * The visual editor — what you get when you add the card from the picker rather than\n * writing YAML. Pick the lists, name them, give them an icon and a colour.\n *\n * Built on Home Assistant's own `<ha-form>`, so the entity picker, icon picker and\n * colour picker are the real ones: themed, translated, and behaving the way they do\n * everywhere else. Nothing here is imported — those elements are already defined in a\n * dashboard, which is the only place this element is ever created.\n *\n * Two rules it follows, both learned the hard way in the card itself:\n *\n * * **The forms are built once and only their `.data` is updated.** Rebuilding them on\n *   every keystroke would take focus out of the field being typed into.\n * * **It never emits an invalid config.** A lane with no entity would throw in\n *   `setConfig` and break the live preview, so a lane is only appended once a list has\n *   actually been chosen, and the last one cannot be removed.\n *\n * Anything the editor does not cover — per-lane `hide_add`, `hide_completed` and\n * `default_collapsed\n";
 
 // src/card.js
 var STORE = "todo-kanban.collapsed.";
@@ -227,7 +249,10 @@ var DEFAULTS = {
   min_lane_width: 270,
   // "manual" shows each list in its own order. "due_date" shows the soonest due first
   // and undated items last, keeping list order between items due at the same time.
+  // "priority" sorts by priority tag first, then the same way as "due_date".
   sort: "manual",
+  // Tags that mean a priority, most urgent first. `normal` marks where untagged items go.
+  priorities: [],
   // tag name -> colour. Any tag not listed here still shows, in a neutral chip.
   tags: {}
 };
@@ -277,6 +302,9 @@ var TodoKanbanCard = class extends HTMLElement {
       if (value !== void 0 && !SORT_MODES.includes(value)) {
         throw new Error(`todo-kanban-card: \`sort\` on ${where} must be one of ${SORT_MODES.join(", ")}`);
       }
+    }
+    if (config.priorities !== void 0 && (!Array.isArray(config.priorities) || config.priorities.some((p) => typeof p !== "string" || !p.trim()))) {
+      throw new Error("todo-kanban-card: `priorities` must be a list of tag names, most urgent first");
     }
     const collapse = config.default_collapsed;
     if (collapse !== void 0 && !["auto", true, false].includes(collapse)) {
@@ -650,18 +678,35 @@ var TodoKanbanCard = class extends HTMLElement {
     }
     const prev = prevRow ? byUid.get(prevRow.getAttribute("data-uid")) : null;
     const next = nextRow ? byUid.get(nextRow.getAttribute("data-uid")) : null;
-    const anchor = anchorFor(all, drag.item, prev, next, mode);
+    const lane = this._config.lanes.find((l) => l.entity === entity) || {};
+    const rank = this._ranker(lane);
+    const anchor = anchorFor(all, drag.item, prev, next, mode, rank);
     if (anchor.place) return { entity, beforeUid: anchor.previousUid, append: false };
     if (entity === drag.from) {
       if (drag.row.parentNode === list) list.insertBefore(drag.placeholder, drag.row);
       return { entity, stay: true };
     }
-    const shown = sortItems(all.filter((i) => i.status !== "completed"), mode);
-    const before = landingBefore(shown, drag.item, mode);
+    const shown = sortItems(all.filter((i) => i.status !== "completed"), mode, rank);
+    const before = landingBefore(shown, drag.item, mode, rank);
     const beforeRow = before && [...list.children].find((n) => n.getAttribute("data-uid") === before.uid);
     if (beforeRow) list.insertBefore(drag.placeholder, beforeRow);
     else list.appendChild(drag.placeholder);
     return { entity, beforeUid: null, append: true };
+  }
+  /*
+   * A lane's priority ranking, for the sort. Priorities are tags, so a lane that does not
+   * read tags has none: every item ranks the same and `priority` sorts by due date alone.
+   */
+  _ranker(lane) {
+    if (!this._opt(lane, "enable_tags")) return null;
+    const priorities = this._config.priorities || [];
+    if (!priorities.length) return null;
+    return (item) => priorityRank(splitTags(item.summary).tags, priorities);
+  }
+  // The priority tag an item shows, or null — on a lane that reads tags.
+  _priorityOf(lane, tags) {
+    if (!this._opt(lane, "enable_tags")) return null;
+    return priorityOf(tags, this._config.priorities || []);
   }
   _clearDropTargets(except) {
     this.shadowRoot.querySelectorAll(".lane.drop-target").forEach((l) => {
@@ -797,7 +842,11 @@ var TodoKanbanCard = class extends HTMLElement {
     const entity = lane.entity;
     const { head, missing, items, done } = laneEl._parts;
     const all = this._items[entity] || [];
-    const open = sortItems(all.filter((i) => i.status !== "completed"), this._opt(lane, "sort"));
+    const open = sortItems(
+      all.filter((i) => i.status !== "completed"),
+      this._opt(lane, "sort"),
+      this._ranker(lane)
+    );
     laneEl.classList.toggle("sorted", this._opt(lane, "sort") !== "manual");
     const doneItems = this._opt(lane, "hide_completed") ? [] : all.filter((i) => i.status === "completed");
     const stateObj = this._hass && this._hass.states[entity];
@@ -874,15 +923,28 @@ var TodoKanbanCard = class extends HTMLElement {
     const parsed = this._opt(lane, "enable_tags") ? splitTags(item.summary) : { text: item.summary, tags: [] };
     const palette = this._config.tags || {};
     const known = this._knownTags();
+    const tagChips = (tags) => {
+      const prio = this._priorityOf(lane, tags);
+      row.classList.toggle("prio", !!prio);
+      if (prio) {
+        row.setAttribute("data-priority", prio);
+        row.style.setProperty("--prio-color", tagColor(prio, palette, known));
+      } else {
+        row.removeAttribute("data-priority");
+        row.style.removeProperty("--prio-color");
+      }
+      const ordered = prio ? [prio, ...tags.filter((t) => t !== prio)] : tags;
+      return ordered.map((tag) => {
+        const chip = el("span", { class: tag === prio ? "tag prio-tag" : "tag", text: tag });
+        chip.style.setProperty("--tag-color", tagColor(tag, palette, known));
+        return chip;
+      });
+    };
     const paint = (summary) => {
       const shown = this._opt(lane, "enable_tags") ? splitTags(summary) : { text: summary, tags: [] };
       label.replaceChildren(
         el("span", { class: "summary", text: shown.text }),
-        ...shown.tags.map((tag) => {
-          const chip = el("span", { class: "tag", text: tag });
-          chip.style.setProperty("--tag-color", tagColor(tag, palette, known));
-          return chip;
-        }),
+        ...tagChips(shown.tags),
         ...due ? [el("span", { class: `due ${due.state}`, text: due.text })] : [],
         ...item.description ? [icon("mdi:text", "note")] : []
       );
@@ -897,11 +959,7 @@ var TodoKanbanCard = class extends HTMLElement {
       el("span", { class: "summary", text: parsed.text }),
       // A tag with no colour configured still shows, in a neutral chip — tagging
       // something should not require a trip to the editor first.
-      ...parsed.tags.map((tag) => {
-        const chip = el("span", { class: "tag", text: tag });
-        chip.style.setProperty("--tag-color", tagColor(tag, palette, known));
-        return chip;
-      }),
+      ...tagChips(parsed.tags),
       due ? el("span", { class: `due ${due.state}`, text: due.text }) : null,
       item.description ? icon("mdi:text", "note") : null
     ]);
@@ -1171,7 +1229,8 @@ var EDITOR_LABELS = {
 };
 var SORT_OPTIONS = [
   { value: "manual", label: "As arranged — the order of each list" },
-  { value: "due_date", label: "By due date — soonest first, undated last" }
+  { value: "due_date", label: "By due date — soonest first, undated last" },
+  { value: "priority", label: "By priority, then due date" }
 ];
 var INHERIT = "inherit";
 var CARD_SCHEMA = [
