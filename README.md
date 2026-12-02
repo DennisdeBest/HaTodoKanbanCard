@@ -33,6 +33,8 @@ a row — to another position, or to another lane:
   which keeps a five-lane board readable.
 - **Sort by due date**, on the whole board or one lane: soonest first, undated last. An
   item whose date changes moves by itself; your own order is kept for the rest.
+- **Priorities**, as tags: list `urgent`, `high`, `low`… and a tagged item gets a bar of
+  its colour and can sort ahead of the rest — urgency without a lane of its own.
 - **Tags**, written straight into the item: `Milk #dairy` shows as *Milk* with a `dairy`
   chip. Every tag gets a colour, chosen for it or by it.
 - **Live**: one `todo/item/subscribe` per lane, so the board follows changes from the
@@ -248,12 +250,13 @@ Anything set on a lane wins over the same option on the card.
 
 ## More boards than shopping
 
-The lanes are just todo entities, so anything you would put on a board works. Four
+The lanes are just todo entities, so anything you would put on a board works. Five
 worked examples are in [`examples/`](examples/):
 
 | | |
 |---|---|
 | [`shopping.yaml`](examples/shopping.yaml) | Urgent / Normal / Long haul — the list this was written for. |
+| [`tasks.yaml`](examples/tasks.yaml) | In progress / To do, with urgency as a priority tag instead of a lane. |
 | [`project-board.yaml`](examples/project-board.yaml) | Backlog / Doing / Done. Dragging right is the whole interaction. |
 | [`chores.yaml`](examples/chores.yaml) | One lane per room, completed items hidden, narrower lanes, soonest due first. |
 | [`meal-plan.yaml`](examples/meal-plan.yaml) | A lane per day, so a meal can be dragged to another evening. |
@@ -411,8 +414,7 @@ looking fine.
 
 - The visual editor covers the lists, their names, icons and colours, the tag colours,
   the priorities, the card-wide options and each list's order — but not the other
-  per-list overrides.
-  Those stay in YAML.
+  per-list overrides. Those stay in YAML.
 - No per-item due **time**, only dates.
 - No filtering or grouping by tag. Tags are shown and edited, not yet used to narrow the
   board down.

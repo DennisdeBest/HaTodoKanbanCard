@@ -1,0 +1,43 @@
+# Your own tasks: what you are on, and what is waiting — with urgency as a tag.
+#
+# On the shopping board urgency is a lane, which suits a list you shop from one lane at
+# a time. Here a task's lane says where it stands (in progress or waiting) and its
+# urgency rides along as a tag, so it does not have to change lanes to become urgent:
+#
+#   Call the plumber #urgent #house
+#   Renew the car insurance #high
+#   Sort the photo backups #low
+#
+# `sort: priority` lists the most urgent first, then by due date, then in your own order.
+# `normal` sits between `high` and `low`, so a task with no priority tag lands there
+# rather than below the ones you marked as able to wait. Each priority's colour is the
+# tag's colour, shown as a bar down the task's edge.
+#
+# All of it can be set from the visual editor, in its Priorities section.
+
+type: custom:todo-kanban-card
+# In a `sections` view this is what gives the board the full width of its
+# section: a section's grid is 12 * column_span columns wide, so a plain
+# `columns: 12` would span only a third of a 3-span section. Harmless in any
+# other view type.
+grid_options:
+  columns: full
+title: Tasks
+default_collapsed: false
+enable_tags: true
+sort: priority
+priorities: [urgent, high, normal, low]
+tags:
+  urgent: red
+  high: orange
+  low: grey
+  house: green
+  car: blue
+lanes:
+  - entity: todo.tasks_doing
+    title: In progress
+    icon: mdi:progress-wrench
+    color: var(--warning-color)
+  - entity: todo.tasks
+    title: To do
+    icon: mdi:format-list-checks
