@@ -915,3 +915,119 @@ describe("automatic tag colours", () => {
     assert.deepEqual(colours($$), before);
   });
 });
+
+describe("sorting by due date", () => {
+  const seed = () => ({
+    "todo.urgent": [
+      { uid: "none", summary: "Undated", status: "needs_action" },
+      { uid: "late", summary: "Late", status: "needs_action", due: "2026-09-10" },
+      { uid: "soonA", summary: "Soon A", status: "needs_action", due: "2026-09-01" },
+      { uid: "soonB", summary: "Soon B", status: "needs_action", due: "2026-09-01" },
+      { uid: "old", summary: "Done", status: "completed", due: "2026-01-01" },
+    ],
+    "todo.normal": [
+      { uid: "x1", summary: "X1", status: "needs_action", due: "2026-09-01" },
+      { uid: "x2", summary: "X2", status: "needs_action", due: "2026-09-20" },
+    ],
+    "todo.later": [],
+  });
+  const shown = ($$, entity) =>
+    $$(`[data-lane="${entity}"] .items > [data-uid]`).map((n) => n.getAttribute("data-uid"));
+
+  test("manual is the default: the list's own order", async () => {
+    const { $$ } = fixture({}, seed());
+    await tick();
+    assert.deepEqual(shown($$, "todo.urgent"), ["none", "late", "soonA", "soonB"]);
+  });
+
+  test("sort: due_date shows the soonest first, same-day items in list order, undated last", async () => {
+    const { $$ } = fixture({ sort: "due_date" }, seed());
+    await tick();
+    assert.deepEqual(shown($$, "todo.urgent"), ["soonA", "soonB", "late", "none"]);
+  });
+
+  test("a lane can sort on its own", async () => {
+    const lanes = LANES.map((l) => (l.entity === "todo.urgent" ? { ...l, sort: "due_date" } : l));
+    const items = seed();
+    items["todo.normal"].reverse();
+    const { $$ } = fixture({ lanes }, items);
+    await tick();
+    assert.deepEqual(shown($$, "todo.urgent"), ["soonA", "soonB", "late", "none"]);
+    assert.deepEqual(shown($$, "todo.normal"), ["x2", "x1"]);
+  });
+
+  test("changing an item's due date moves it, with nothing sent to Home Assistant", async () => {
+    const items = seed();
+    const { card, calls, $$ } = fixture({ sort: "due_date" }, items);
+    await tick();
+    calls.length = 0;
+    const next = structuredClone(items["todo.urgent"]);
+    next.find((i) => i.uid === "late").due = "2026-08-01";
+    card._externalUpdate("todo.urgent", next);
+    assert.deepEqual(shown($$, "todo.urgent"), ["late", "soonA", "soonB", "none"]);
+    assert.equal(calls.length, 0);
+  });
+
+  test("rejects an unknown sort, on the card or on a lane", () => {
+    assert.throws(() => document.createElement("todo-kanban-card")
+      .setConfig({ lanes: [{ entity: "todo.x" }], sort: "alphabetical" }));
+    assert.throws(() => document.createElement("todo-kanban-card")
+      .setConfig({ lanes: [{ entity: "todo.x", sort: "due" }] }));
+  });
+
+  // Puts the placeholder where the pointer would have put it, then asks for the target.
+  function dropAt(card, $, entity, item, fromEntity, beforeUid) {
+    const fromList = $(`[data-lane="${fromEntity}"] .items`);
+    const row = fromList.querySelector(`[data-uid="${item.uid}"]`);
+    row.classList.add("dragging");
+    const placeholder = document.createElement("div");
+    card._drag = { from: fromEntity, item, row, placeholder,
+                   ghost: document.createElement("div"), target: null };
+    const list = $(`[data-lane="${entity}"] .items`);
+    const before = beforeUid ? list.querySelector(`[data-uid="${beforeUid}"]`) : null;
+    if (before) list.insertBefore(placeholder, before); else list.appendChild(placeholder);
+    let prev = placeholder.previousElementSibling;
+    while (prev && !prev.hasAttribute("data-uid")) prev = prev.previousElementSibling;
+    card._drag.target = card._sortedDrop(entity, list, prev, "due_date");
+    return card._drag;
+  }
+
+  test("reordering among items due the same day is saved", async () => {
+    const items = seed();
+    const { card, calls, $ } = fixture({ sort: "due_date" }, items);
+    await tick();
+    calls.length = 0;
+    // soonB dropped above soonA: before an equal, so after whatever precedes soonA (late)
+    const drag = dropAt(card, $, "todo.urgent", items["todo.urgent"][3], "todo.urgent", "soonA");
+    assert.deepEqual(drag.target, { entity: "todo.urgent", beforeUid: "late", append: false });
+    await card._onDragEnd();
+    assert.equal(calls[0][1].type, "todo/item/move");
+    assert.equal(calls[0][1].previous_uid, "late");
+  });
+
+  test("dropped away from its equals in its own lane, it goes back and nothing is sent", async () => {
+    const items = seed();
+    const { card, calls, $ } = fixture({ sort: "due_date" }, items);
+    await tick();
+    calls.length = 0;
+    const drag = dropAt(card, $, "todo.urgent", items["todo.urgent"][2], "todo.urgent", null);
+    assert.equal(drag.target.stay, true);
+    assert.equal(drag.placeholder.nextElementSibling, drag.row, "the placeholder shows its old place");
+    await card._onDragEnd();
+    assert.equal(calls.length, 0);
+  });
+
+  test("dropped on another sorted lane away from its equals, it is added at its sorted place", async () => {
+    const items = seed();
+    const { card, calls, $ } = fixture({ sort: "due_date" }, items);
+    await tick();
+    calls.length = 0;
+    // "late" (10 Sep) dropped at the top of normal [x1 1 Sep, x2 20 Sep]
+    const drag = dropAt(card, $, "todo.normal", items["todo.urgent"][1], "todo.urgent", "x1");
+    assert.deepEqual(drag.target, { entity: "todo.normal", beforeUid: null, append: true });
+    assert.equal(drag.placeholder.nextElementSibling.getAttribute("data-uid"), "x2");
+    await card._onDragEnd();
+    assert.ok(calls.some((c) => c[0] === "todo.add_item"));
+    assert.ok(!calls.some((c) => c[1] && c[1].type === "todo/item/move"), "appending needs no move");
+  });
+});

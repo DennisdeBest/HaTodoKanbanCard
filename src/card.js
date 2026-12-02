@@ -1,6 +1,7 @@
 import { el, icon, dueLabel } from "./dom.js";
 import { splitTags, formatTag, toggleTag, tagTokenAt } from "./tags.js";
 import { computeCssColor, tagColor } from "./colors.js";
+import { SORT_MODES, sortItems, anchorFor, landingBefore } from "./sort.js";
 import STYLE from "./styles.css";
 
 const STORE = "todo-kanban.collapsed.";
@@ -21,6 +22,9 @@ const DEFAULTS = {
   // and a card update should not quietly start eating it.
   enable_tags: false,
   min_lane_width: 270,
+  // "manual" shows each list in its own order. "due_date" shows the soonest due first
+  // and undated items last, keeping list order between items due at the same time.
+  sort: "manual",
   // tag name -> colour. Any tag not listed here still shows, in a neutral chip.
   tags: {},
 };
@@ -72,6 +76,11 @@ export class TodoKanbanCard extends HTMLElement {
     if (config.tags !== undefined
         && (typeof config.tags !== "object" || config.tags === null || Array.isArray(config.tags))) {
       throw new Error("todo-kanban-card: `tags` must be a map of tag name to colour");
+    }
+    for (const [where, value] of [["the card", config.sort], ...lanes.map((l) => [l.entity, l.sort])]) {
+      if (value !== undefined && !SORT_MODES.includes(value)) {
+        throw new Error(`todo-kanban-card: \`sort\` on ${where} must be one of ${SORT_MODES.join(", ")}`);
+      }
     }
     const collapse = config.default_collapsed;
     if (collapse !== undefined && !["auto", true, false].includes(collapse)) {
@@ -467,11 +476,56 @@ export class TodoKanbanCard extends HTMLElement {
     // placeholder — null meaning "top of the list".
     let prev = this._drag.placeholder.previousElementSibling;
     while (prev && !prev.hasAttribute("data-uid")) prev = prev.previousElementSibling;
+
+    const lane = this._config.lanes.find((l) => l.entity === entity) || {};
+    const mode = this._opt(lane, "sort");
+    if (mode !== "manual") {
+      this._drag.target = this._sortedDrop(entity, list, prev, mode);
+      return;
+    }
     this._drag.target = {
       entity,
       beforeUid: prev ? prev.getAttribute("data-uid") : null,
       append: false,
     };
+  }
+
+  /*
+   * A drop on a sorted lane. The item can only be placed among its equals — items due
+   * at the same time — because anywhere else the sort would put it straight back. So
+   * where the pointer is between equals the placeholder stays put and that position is
+   * saved; anywhere else the placeholder jumps to where the item will really land: its
+   * old place in its own lane (nothing is saved), or its sorted place in another one
+   * (added at the end of the list, which puts it last among its equals).
+   */
+  _sortedDrop(entity, list, prevRow, mode) {
+    const drag = this._drag;
+    const all = this._items[entity] || [];
+    const byUid = new Map(all.map((i) => [i.uid, i]));
+    // The dragged row stays in the list while it is dragged; it is never its own neighbour.
+    while (prevRow && (!prevRow.hasAttribute("data-uid") || prevRow === drag.row)) {
+      prevRow = prevRow.previousElementSibling;
+    }
+    let nextRow = drag.placeholder.nextElementSibling;
+    while (nextRow && (!nextRow.hasAttribute("data-uid") || nextRow === drag.row)) {
+      nextRow = nextRow.nextElementSibling;
+    }
+    const prev = prevRow ? byUid.get(prevRow.getAttribute("data-uid")) : null;
+    const next = nextRow ? byUid.get(nextRow.getAttribute("data-uid")) : null;
+    const anchor = anchorFor(all, drag.item, prev, next, mode);
+    if (anchor.place) return { entity, beforeUid: anchor.previousUid, append: false };
+
+    if (entity === drag.from) {
+      if (drag.row.parentNode === list) list.insertBefore(drag.placeholder, drag.row);
+      return { entity, stay: true };
+    }
+    const shown = sortItems(all.filter((i) => i.status !== "completed"), mode);
+    const before = landingBefore(shown, drag.item, mode);
+    const beforeRow = before
+      && [...list.children].find((n) => n.getAttribute("data-uid") === before.uid);
+    if (beforeRow) list.insertBefore(drag.placeholder, beforeRow);
+    else list.appendChild(drag.placeholder);
+    return { entity, beforeUid: null, append: true };
   }
 
   _clearDropTargets(except) {
@@ -491,7 +545,7 @@ export class TodoKanbanCard extends HTMLElement {
     this._drag = null;
 
     const target = drag.target;
-    if (target) {
+    if (target && !target.stay) {
       if (target.entity === drag.from) {
         const current = (this._items[drag.from] || []).map((i) => i.uid);
         const at = current.indexOf(drag.item.uid);
@@ -626,7 +680,8 @@ export class TodoKanbanCard extends HTMLElement {
     const { head, missing, items, done } = laneEl._parts;
 
     const all = this._items[entity] || [];
-    const open = all.filter((i) => i.status !== "completed");
+    const open = sortItems(all.filter((i) => i.status !== "completed"), this._opt(lane, "sort"));
+    laneEl.classList.toggle("sorted", this._opt(lane, "sort") !== "manual");
     const doneItems = this._opt(lane, "hide_completed")
       ? []
       : all.filter((i) => i.status === "completed");

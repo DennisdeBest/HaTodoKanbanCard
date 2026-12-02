@@ -10,6 +10,7 @@ const EDITOR_LABELS = {
   hide_add: "Hide the add box",
   enable_tags: "Treat #words in an item as tags",
   min_lane_width: "Minimum list width",
+  sort: "Order",
   entity: "List",
   icon: "Icon",
   color: "Colour",
@@ -28,6 +29,18 @@ const CARD_SCHEMA = [
           { value: "auto", label: "Automatic — fold a list when it is empty" },
           { value: "false", label: "Always open" },
           { value: "true", label: "Always folded" },
+        ],
+      },
+    },
+  },
+  {
+    name: "sort",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: [
+          { value: "manual", label: "As arranged — the order of each list" },
+          { value: "due_date", label: "By due date — soonest first, undated last" },
         ],
       },
     },
@@ -158,6 +171,7 @@ export class TodoKanbanCardEditor extends HTMLElement {
     return {
       title: c.title ?? "",
       default_collapsed: String(c.default_collapsed ?? "auto"),
+      sort: c.sort ?? "manual",
       hide_completed: !!c.hide_completed,
       hide_add: !!c.hide_add,
       min_lane_width: c.min_lane_width ?? 270,
@@ -174,6 +188,8 @@ export class TodoKanbanCardEditor extends HTMLElement {
     const fold = v.default_collapsed;
     if (fold === "auto" || fold === undefined) delete next.default_collapsed;
     else next.default_collapsed = fold === "true";
+
+    if (v.sort && v.sort !== "manual") next.sort = v.sort; else delete next.sort;
 
     if (v.hide_completed) next.hide_completed = true; else delete next.hide_completed;
     if (v.hide_add) next.hide_add = true; else delete next.hide_add;

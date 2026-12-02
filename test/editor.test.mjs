@@ -139,6 +139,14 @@ describe("editing", () => {
     assert.ok(!("min_lane_width" in c));
   });
 
+  test("sorting by due date is written out, and manual (the default) is not", () => {
+    const { cardForm, changes } = editor();
+    cardForm().emit({ title: "", default_collapsed: "auto", sort: "due_date", min_lane_width: 270 });
+    assert.equal(changes[0].sort, "due_date");
+    cardForm().emit({ title: "", default_collapsed: "auto", sort: "manual", min_lane_width: 270 });
+    assert.ok(!("sort" in changes[1]));
+  });
+
   test("folding converts the dropdown's string back to a boolean", () => {
     const { laneForms, cardForm, addLaneForm, changes } = editor();
     cardForm().emit({ title: "", default_collapsed: "false", min_lane_width: 270 });
